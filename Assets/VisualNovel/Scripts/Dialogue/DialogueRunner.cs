@@ -42,9 +42,13 @@ namespace NightShift.Dialogue
 
         public void Begin()
         {
+#if UNITY_EDITOR
+            if (story == null) story = FindStoryInProject();
+#endif
             if (story == null || story.startLine == null)
             {
-                Debug.LogError("[Dialogue] No story / start line assigned.");
+                Debug.LogError("[Dialogue] No story / start line assigned. Select the 'Visual Novel' object and set " +
+                               "Story to Story/NightShift.asset, or re-run Tools > Visual Novel > Build Demo Scene.", this);
                 return;
             }
             StopPlaying();
@@ -52,6 +56,24 @@ namespace NightShift.Dialogue
             director.ResetStage();
             playing = StartCoroutine(Play(story.startLine, true));
         }
+
+#if UNITY_EDITOR
+        /// <summary>Editor-only safety net: if the Story reference was lost, use the first story asset in the project.</summary>
+        private DialogueStory FindStoryInProject()
+        {
+            foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:DialogueStory"))
+            {
+                var found = UnityEditor.AssetDatabase.LoadAssetAtPath<DialogueStory>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
+                if (found != null && found.startLine != null)
+                {
+                    Debug.LogWarning($"[Dialogue] Story field was empty; using '{found.name}' for this session. " +
+                                     "Assign it on the 'Visual Novel' object to make this permanent.", this);
+                    return found;
+                }
+            }
+            return null;
+        }
+#endif
 
         private void Update()
         {

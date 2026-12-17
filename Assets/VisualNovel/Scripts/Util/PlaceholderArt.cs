@@ -19,7 +19,7 @@ namespace NightShift.Util
         public static Sprite Silhouette(HairStyle hair)
         {
             string key = "sil_" + hair;
-            if (Cache.TryGetValue(key, out var cached)) return cached;
+            if (TryGetCached(key, out var cached)) return cached;
 
             const int w = 512, h = 820;
             var px = new Color[w * h];
@@ -54,7 +54,7 @@ namespace NightShift.Util
         public static Sprite Background(string id)
         {
             string key = "bg_" + id;
-            if (Cache.TryGetValue(key, out var cached)) return cached;
+            if (TryGetCached(key, out var cached)) return cached;
 
             const int w = 640, h = 360;
             var px = new Color[w * h];
@@ -93,7 +93,7 @@ namespace NightShift.Util
         public static Texture2D SoftCircleTexture(int size = 64, float hardness = 0f)
         {
             string key = "soft_" + size + "_" + hardness;
-            if (Cache.TryGetValue(key, out var s)) return s.texture;
+            if (TryGetCached(key, out var s)) return s.texture;
             var px = new Color[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -114,6 +114,19 @@ namespace NightShift.Util
             SoftCircleTexture(size, hardness);
             return Cache["soft_" + size + "_" + hardness];
         }
+
+        // Sprites made during Play mode are destroyed when Play mode ends. If domain reload is off
+        // (Enter Play Mode Options), this static cache survives, so drop dead entries and rebuild them.
+        private static bool TryGetCached(string key, out Sprite sprite)
+        {
+            if (Cache.TryGetValue(key, out sprite) && sprite != null && sprite.texture != null) return true;
+            Cache.Remove(key);
+            sprite = null;
+            return false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCache() => Cache.Clear();
 
         // ---------- helpers ----------
 
