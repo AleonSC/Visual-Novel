@@ -89,7 +89,7 @@ the Inspector, but a recompile overwrites lines that came from the script.
 ## Character art
 
 `Art/Characters/{maya|dana}_{expression}.png`: flat-vector busts, 612×980 at 2×, transparent background.
-**Build Demo Scene** imports them as sprites and assigns them automatically. Preview: `Tools/CharacterArt/preview.png`.
+**Build Demo Scene** imports them as sprites and assigns them automatically. For a scene you already built, use **Tools → Visual Novel → Apply Character Art**, then save the scene. Preview: `Tools/CharacterArt/preview.png`.
 To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 
 ```bash

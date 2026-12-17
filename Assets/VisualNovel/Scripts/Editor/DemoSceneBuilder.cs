@@ -215,6 +215,64 @@ namespace NightShift.EditorTools
             return view;
         }
 
+        /// <summary>
+        /// Tools > Visual Novel > Apply Character Art
+        /// Updates every CharacterView in the open scene with the sprites in Art/Characters,
+        /// without rebuilding the scene.
+        /// </summary>
+        [MenuItem("Tools/Visual Novel/Apply Character Art")]
+        public static void ApplyCharacterArt()
+        {
+            var views = Object.FindObjectsOfType<CharacterView>(true);
+            if (views.Length == 0)
+            {
+                EditorUtility.DisplayDialog("No characters", "Open the Night Shift scene first (or run Build Demo Scene).", "OK");
+                return;
+            }
+
+            int assigned = 0;
+            foreach (var view in views)
+            {
+                var so = new SerializedObject(view);
+                var list = so.FindProperty("expressions");
+                bool any = false;
+                for (int i = 0; i < list.arraySize; i++)
+                {
+                    var e = list.GetArrayElementAtIndex(i);
+                    var sprite = LoadCharacterSprite(view.characterId, e.FindPropertyRelative("name").stringValue);
+                    if (sprite == null) continue;
+                    e.FindPropertyRelative("sprite").objectReferenceValue = sprite;
+                    e.FindPropertyRelative("tint").colorValue = Color.white;
+                    any = true;
+                    assigned++;
+                }
+                if (any)
+                {
+                    so.FindProperty("baseColor").colorValue = Color.white;
+                    if (view.handAnchor)
+                    {
+                        view.handAnchor.anchoredPosition = new Vector2(160f, 480f);
+                        EditorUtility.SetDirty(view.handAnchor);
+                    }
+                    if (view.mouthAnchor)
+                    {
+                        view.mouthAnchor.anchoredPosition = new Vector2(10f, 614f);
+                        EditorUtility.SetDirty(view.mouthAnchor);
+                    }
+                }
+                so.ApplyModifiedProperties();
+                if (PrefabUtility.IsPartOfPrefabInstance(view))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(view);
+            }
+
+            EditorSceneManager.MarkSceneDirty(views[0].gameObject.scene);
+            if (assigned == 0)
+                EditorUtility.DisplayDialog("No sprites found",
+                    $"Expected files like {Root}/Art/Characters/maya_neutral.png. Make sure the Art/Characters folder is in this project.", "OK");
+            else
+                Debug.Log($"[VN] Assigned {assigned} character sprites. Save the scene (Ctrl/Cmd+S) to keep them.");
+        }
+
         /// <summary>Loads Art/Characters/{id}_{expression}.png, making sure it is imported as a Sprite.</summary>
         private static Sprite LoadCharacterSprite(string id, string expression)
         {
