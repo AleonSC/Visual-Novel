@@ -1,0 +1,103 @@
+# Night Shift — visual novel base (Unity 2022 LTS+)
+
+Two coworkers, Maya and Dana, step outside on a night-shift break and share a cigarette.
+This repo is a reusable VN core plus a full placeholder run of that scene. Every asset
+(character silhouettes, backgrounds, ambient audio, smoke) is generated at runtime, so it
+runs before you have any art.
+
+## Quick start (about 2 minutes)
+
+1. Unity Hub → **New project → 2D (Built-In Render Pipeline)**, Unity 2022.3 LTS or newer.
+2. Copy `Assets/VisualNovel/` from this repo into the new project's `Assets/`.
+3. **Window → TextMeshPro → Import TMP Essential Resources.**
+4. **Tools → Visual Novel → Build Demo Scene.**
+5. Press Play.
+
+**Controls:** click / Space / Enter to advance (a press while text is typing finishes the line) ·
+1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · click on an ending card to replay.
+
+Step 4 compiles the story, builds and wires the whole scene, saves the prefabs and adds the
+scene to Build Settings. You can run it again at any time to rebuild the scene.
+
+## Folder structure
+
+```
+Assets/VisualNovel/
+├─ Scripts/
+│  ├─ Core/       Affinity.cs (closeness), ClosenessCondition.cs, VNInput.cs (old + new Input System)
+│  ├─ Dialogue/   DialogueLine.cs (ScriptableObject), DialogueStory.cs, StageCommand.cs, DialogueRunner.cs
+│  ├─ Stage/      StageDirector.cs (scene manager), CharacterView.cs, ScreenFader.cs
+│  ├─ Ambient/    AmbientAudio.cs, SmokeEffect.cs, EmberGlow.cs
+│  ├─ Save/       SaveData.cs, SaveSystem.cs
+│  ├─ UI/         DialogueBoxUI.cs, TypewriterText.cs, ChoicePanel.cs, HudUI.cs
+│  ├─ Util/       PlaceholderArt.cs, ProceduralAudio.cs
+│  └─ Editor/     StoryScriptParser.cs, StoryCompiler.cs, DemoSceneBuilder.cs
+├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
+│                 → generated: NightShift.asset + NightShift_Lines/*.asset
+├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
+├─ Scenes/        → generated: NightShift.unity
+├─ Art/           Backgrounds/, Characters/  (drop real art here)
+└─ Audio/         (drop real loops/SFX here)
+```
+
+## How the systems fit
+
+| # | System | Where | Notes |
+|---|---|---|---|
+| 1 | Dialogue | `DialogueLine`, `DialogueRunner`, `TypewriterText`, `DialogueBoxUI` | Each line holds a speaker, expression, text, next line and stage commands. Punctuation adds short pauses to the typing. Other characters are dimmed while someone speaks. |
+| 2 | Choices | `DialogueChoice` on a line, `ChoicePanel` | Each choice has text, a closeness delta and a next line, and can require a minimum closeness. |
+| 3 | Affinity | `Affinity` | One `closeness` int (0–10). It picks text variants, unlocks choices and routes to the endings. |
+| 4 | Scene manager | `StageDirector` | Background swaps under a fade, character show/hide/expression, ambience, the cigarette. |
+| 5 | Ambient | `AmbientAudio`, `SmokeEffect`, `EmberGlow` | Hum and traffic loops crossfade per location (traffic is muffled inside). A particle smoke trail comes off the ember. The ember drifts and flickers, flares on a drag and glides between hands. |
+| 6 | Save/Load | `SaveSystem`, `DialogueRunner.Save/LoadGame` | JSON in `Application.persistentDataPath/nightshift_save_0.json`: line id, closeness and a stage snapshot. |
+
+Flow for each line: run its commands (the text box hides during fades) → apply the speaker's
+expression → type the text → wait for a click or a choice → go to the next line through
+choices, then routes, then `next`. If there's no next line, the ending card shows.
+
+## Story (sample asset)
+
+`Story/NightShift.txt` holds the full outline in 10 nodes, with 5 choice points and 3 endings:
+
+1. Break room, slow night → 2. "I'm stepping out" → 3. the alley → 4. Maya lights up →
+5. Dana hesitates → 6. Maya offers it (take it / stand in the smoke / decline) →
+7. Work → 8. Life → 9. The moment (one choice needs closeness ≥ 3) → 10. The break ends →
+**One More Minute** (≥ 6) · **Same Time Tomorrow** (≥ 3) · **Back Inside** (otherwise).
+
+To edit it, change the text and recompile (right-click → Visual Novel → Compile Story Script).
+The syntax is in `Story/README_StoryFormat.md`. You can also edit any `DialogueLine` asset in
+the Inspector, but a recompile overwrites lines that came from the script.
+
+## Manual setup (if you don't use the builder)
+
+1. **Camera:** orthographic, size 5, position z −10, solid black background.
+2. **Stage Canvas:** Screen Space – Camera (that camera, plane distance 10, order 0), CanvasScaler 1920×1080.
+   - `Background`: a stretched Image.
+   - One `CharacterView` per character: Image + CanvasGroup, anchored bottom-centre, about 612×980,
+     with child RectTransforms `HandAnchor` (≈ 205, 400) and `MouthAnchor` (≈ 45, 655).
+     Set `characterId` to the id the script uses (`maya`, `dana`).
+3. **Cigarette Ember** (world space, z −1): `EmberGlow`, with a child `Smoke` (ParticleSystem + `SmokeEffect`).
+   Assign the smoke to the ember.
+4. **Ambient Audio:** an empty object with `AmbientAudio`.
+5. **UI Canvas:** Screen Space – Overlay, order 10, GraphicRaycaster, plus an EventSystem. Children, in this order:
+   - Dialogue Box: Image + CanvasGroup + `DialogueBoxUI` → Name Box (Image + TMP), Body (TMP + `TypewriterText`), Continue Indicator (CanvasGroup).
+   - Choice Panel: VerticalLayoutGroup + `ChoicePanel` → a button prefab (Button + child TMP).
+   - HUD: `HudUI` with Save/Load buttons, a toast TMP and a closeness TMP.
+   - Fader (last child, so it covers everything): black Image + CanvasGroup + `ScreenFader` → Title TMP.
+6. **Visual Novel** object: `Affinity` + `StageDirector` + `DialogueRunner`. Fill in every reference, and assign the compiled `NightShift.asset` to the runner.
+
+## Replacing the placeholders
+
+- **Characters:** on each `CharacterView`, set a `sprite` on each expression entry
+  (neutral, tired, smirk, amused, soft, shy, laugh, curious, thoughtful, surprised), then move the Hand/Mouth anchors to fit the art.
+  If an expression has no sprite, the placeholder silhouette and its label are used.
+- **Backgrounds:** `StageDirector → Backgrounds`: set a sprite on `breakroom` and `alley`, or add new ids.
+- **Audio:** `AmbientAudio`: set the hum/traffic loops and add SFX ids. Tune the volume and muffling for each location under Profiles.
+- **Smoke:** untick `Configure In Code` on `SmokeEffect` to tune the ParticleSystem by hand, or assign your own material.
+  If you use URP and the smoke shows pink, assign a URP particle material.
+
+## Notes
+
+- Works with the old Input Manager, the new Input System, or both.
+- Save files point at line ids. Renaming a `=== label` breaks saves made on lines in that node.
+- Content: a quiet, flirty, PG-13 scene between two adults. Nothing explicit.

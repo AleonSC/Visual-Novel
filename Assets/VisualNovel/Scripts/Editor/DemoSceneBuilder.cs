@@ -1,0 +1,460 @@
+using System.Collections.Generic;
+using System.Linq;
+using NightShift.Ambient;
+using NightShift.Core;
+using NightShift.Dialogue;
+using NightShift.Stage;
+using NightShift.UI;
+using NightShift.Util;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace NightShift.EditorTools
+{
+    /// <summary>
+    /// Tools > Visual Novel > Build Demo Scene
+    /// Compiles the sample story, builds the whole scene (camera, canvases, characters,
+    /// dialogue box, choices, HUD, fader, ember + smoke, ambient audio), wires every reference,
+    /// saves prefabs, and adds the scene to Build Settings. Safe to re-run.
+    /// </summary>
+    public static class DemoSceneBuilder
+    {
+        private const string Root = "Assets/VisualNovel";
+        private const string StoryScript = Root + "/Story/NightShift.txt";
+        private const string ScenePath = Root + "/Scenes/NightShift.unity";
+        private const string PrefabDir = Root + "/Prefabs";
+
+        [MenuItem("Tools/Visual Novel/Build Demo Scene")]
+        public static void Build()
+        {
+            if (AssetDatabase.FindAssets("t:TMP_Settings").Length == 0)
+            {
+                EditorUtility.DisplayDialog("TextMeshPro needed",
+                    "Import TMP Essentials first:\nWindow > TextMeshPro > Import TMP Essential Resources\n\nThen run this again.", "OK");
+                return;
+            }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            var script = AssetDatabase.LoadAssetAtPath<TextAsset>(StoryScript);
+            var story = script != null ? StoryCompiler.Compile(script) : null;
+            if (story == null)
+            {
+                EditorUtility.DisplayDialog("Story failed", $"Could not compile {StoryScript}. See the Console.", "OK");
+                return;
+            }
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // ---------- Camera + EventSystem ----------
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            var cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 5f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            camGo.transform.position = new Vector3(0f, 0f, -10f);
+            camGo.AddComponent<AudioListener>();
+
+            var es = new GameObject("EventSystem", typeof(EventSystem));
+#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
+            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+#else
+            es.AddComponent<StandaloneInputModule>();
+#endif
+
+            // ---------- Stage (background + characters), rendered by the camera ----------
+            var stage = CreateCanvas("Stage Canvas", RenderMode.ScreenSpaceCamera, 0, cam, false);
+            var bg = CreateImage("Background", stage.transform, Color.black);
+            Stretch(bg.rectTransform);
+
+            var charRoot = CreateRect("Characters", stage.transform);
+            Stretch(charRoot);
+            var maya = CreateCharacter(charRoot, "maya", "Maya",
+                new Color(0.96f, 0.68f, 0.50f), new Color(0.62f, 0.38f, 0.36f), PlaceholderArt.HairStyle.Bob);
+            var dana = CreateCharacter(charRoot, "dana", "Dana",
+                new Color(0.62f, 0.80f, 0.98f), new Color(0.38f, 0.48f, 0.68f), PlaceholderArt.HairStyle.Ponytail);
+
+            // ---------- Ember + smoke (world space, drawn above the stage canvas) ----------
+            var emberGo = new GameObject("Cigarette Ember");
+            emberGo.transform.position = new Vector3(0f, 0f, -1f);
+            var smokeGo = new GameObject("Smoke", typeof(ParticleSystem));
+            smokeGo.transform.SetParent(emberGo.transform, false);
+            var psMain = smokeGo.GetComponent<ParticleSystem>().main;
+            psMain.playOnAwake = false;
+            var smoke = smokeGo.AddComponent<SmokeEffect>();
+            var ember = emberGo.AddComponent<EmberGlow>();
+            Set(ember, "smoke", smoke);
+
+            // ---------- Ambient audio ----------
+            var ambient = new GameObject("Ambient Audio").AddComponent<AmbientAudio>();
+
+            // ---------- UI overlay ----------
+            var ui = CreateCanvas("UI Canvas", RenderMode.ScreenSpaceOverlay, 10, null, true);
+            var dialogueBox = CreateDialogueBox(ui.transform);
+            var choicePanel = CreateChoicePanel(ui.transform);
+            var hudRoot = CreateRect("HUD", ui.transform);
+            Stretch(hudRoot);
+            var fader = CreateFader(ui.transform);
+
+            // ---------- Brain ----------
+            var vn = new GameObject("Visual Novel");
+            var affinity = vn.AddComponent<Affinity>();
+            var director = vn.AddComponent<StageDirector>();
+            var runner = vn.AddComponent<DialogueRunner>();
+
+            Set(director, "backgroundImage", bg);
+            Set(director, "fader", fader);
+            Set(director, "ambient", ambient);
+            Set(director, "ember", ember);
+            Set(director, "smoke", smoke);
+            SetList(director, "characters", new Object[] { maya, dana });
+
+            Set(runner, "story", story);
+            Set(runner, "director", director);
+            Set(runner, "affinity", affinity);
+            Set(runner, "dialogueBox", dialogueBox);
+            Set(runner, "choicePanel", choicePanel);
+
+            CreateHud(hudRoot, runner, affinity);
+
+            // ---------- Prefabs + save ----------
+            EnsureFolder(PrefabDir);
+            PrefabUtility.SaveAsPrefabAssetAndConnect(maya.gameObject, $"{PrefabDir}/Character_Maya.prefab", InteractionMode.AutomatedAction);
+            PrefabUtility.SaveAsPrefabAssetAndConnect(dana.gameObject, $"{PrefabDir}/Character_Dana.prefab", InteractionMode.AutomatedAction);
+            PrefabUtility.SaveAsPrefabAssetAndConnect(emberGo, $"{PrefabDir}/CigaretteEmber.prefab", InteractionMode.AutomatedAction);
+
+            EnsureFolder(Root + "/Scenes");
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            var scenes = EditorBuildSettings.scenes.ToList();
+            if (!scenes.Any(s => s.path == ScenePath))
+            {
+                scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+                EditorBuildSettings.scenes = scenes.ToArray();
+            }
+            Selection.activeGameObject = vn;
+            Debug.Log($"[VN] Demo scene built: {ScenePath}. Press Play.");
+        }
+
+        // =================================================================
+        // Pieces
+        // =================================================================
+
+        private static CharacterView CreateCharacter(Transform parent, string id, string display,
+            Color nameColor, Color body, PlaceholderArt.HairStyle hair)
+        {
+            var go = new GameObject("Character_" + display, typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.sizeDelta = new Vector2(612f, 980f);
+            rt.anchoredPosition = Vector2.zero;
+
+            var img = go.GetComponent<Image>();
+            img.raycastTarget = false;
+            img.preserveAspect = true;
+            var group = go.GetComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+
+            // Anchors are measured from the bottom-centre; X is mirrored automatically for the right side.
+            var hand = CreateRect("HandAnchor", go.transform);
+            hand.anchorMin = hand.anchorMax = new Vector2(0.5f, 0f);
+            hand.sizeDelta = new Vector2(10f, 10f);
+            hand.anchoredPosition = new Vector2(205f, 400f);
+            var mouth = CreateRect("MouthAnchor", go.transform);
+            mouth.anchorMin = mouth.anchorMax = new Vector2(0.5f, 0f);
+            mouth.sizeDelta = new Vector2(10f, 10f);
+            mouth.anchoredPosition = new Vector2(45f, 655f);
+
+            var label = CreateText("PlaceholderLabel", go.transform, display, 34, TextAlignmentOptions.Center);
+            label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            label.rectTransform.sizeDelta = new Vector2(420f, 120f);
+            label.rectTransform.anchoredPosition = new Vector2(0f, 230f);
+            label.color = new Color(1f, 1f, 1f, 0.55f);
+
+            var view = go.AddComponent<CharacterView>();
+            view.characterId = id;
+            view.displayName = display;
+            view.nameColor = nameColor;
+            view.handAnchor = hand;
+            view.mouthAnchor = mouth;
+            Set(view, "image", img);
+            Set(view, "group", group);
+            Set(view, "baseColor", body);
+            Set(view, "placeholderHair", hair);
+            Set(view, "placeholderLabel", label);
+
+            // Placeholder expressions: no sprites yet, just a slight tint so changes are visible.
+            var so = new SerializedObject(view);
+            var list = so.FindProperty("expressions");
+            var tints = new (string name, Color tint)[]
+            {
+                ("neutral", Color.white), ("tired", new Color(0.85f, 0.86f, 0.92f)), ("smirk", new Color(1.05f, 1f, 0.95f)),
+                ("amused", new Color(1.08f, 1.02f, 0.95f)), ("soft", new Color(1.12f, 1.02f, 1.02f)), ("shy", new Color(1.15f, 0.95f, 0.95f)),
+                ("laugh", new Color(1.12f, 1.08f, 0.95f)), ("curious", new Color(1.02f, 1.05f, 1.1f)), ("thoughtful", new Color(0.92f, 0.94f, 1f)),
+                ("surprised", new Color(1.15f, 1.15f, 1.15f)),
+            };
+            list.arraySize = tints.Length;
+            for (int i = 0; i < tints.Length; i++)
+            {
+                var e = list.GetArrayElementAtIndex(i);
+                e.FindPropertyRelative("name").stringValue = tints[i].name;
+                e.FindPropertyRelative("sprite").objectReferenceValue = null;
+                e.FindPropertyRelative("tint").colorValue = tints[i].tint;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return view;
+        }
+
+        private static DialogueBoxUI CreateDialogueBox(Transform parent)
+        {
+            var box = CreateImage("Dialogue Box", parent, new Color(0.03f, 0.035f, 0.05f, 0.86f));
+            var rt = box.rectTransform;
+            rt.anchorMin = new Vector2(0.08f, 0.03f);
+            rt.anchorMax = new Vector2(0.92f, 0.29f);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            var group = box.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+
+            var nameBox = CreateImage("Name Box", box.transform, new Color(0.09f, 0.09f, 0.12f, 0.96f));
+            var nrt = nameBox.rectTransform;
+            nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 1f);
+            nrt.pivot = new Vector2(0f, 0.5f);
+            nrt.sizeDelta = new Vector2(280f, 62f);
+            nrt.anchoredPosition = new Vector2(40f, 0f);
+            var nameText = CreateText("Name", nameBox.transform, "Maya", 34, TextAlignmentOptions.MidlineLeft);
+            Stretch(nameText.rectTransform, new Vector2(24f, 0f), new Vector2(-12f, 0f));
+            nameText.fontStyle = FontStyles.Bold;
+
+            var body = CreateText("Body", box.transform, "", 38, TextAlignmentOptions.TopLeft);
+            Stretch(body.rectTransform, new Vector2(60f, 36f), new Vector2(-70f, -52f));
+            body.lineSpacing = 12f;
+            var typewriter = body.gameObject.AddComponent<TypewriterText>();
+
+            var indicator = CreateImage("Continue Indicator", box.transform, new Color(1f, 0.62f, 0.3f));
+            var irt = indicator.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(1f, 0f);
+            irt.sizeDelta = new Vector2(16f, 16f);
+            irt.anchoredPosition = new Vector2(-40f, 34f);
+            irt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var indicatorGroup = indicator.gameObject.AddComponent<CanvasGroup>();
+            indicatorGroup.alpha = 0f;
+
+            var ui = box.gameObject.AddComponent<DialogueBoxUI>();
+            Set(ui, "group", group);
+            Set(ui, "nameBox", nameBox.gameObject);
+            Set(ui, "nameLabel", nameText);
+            Set(ui, "bodyLabel", body);
+            Set(ui, "typewriter", typewriter);
+            Set(ui, "continueIndicator", indicatorGroup);
+            return ui;
+        }
+
+        private static ChoicePanel CreateChoicePanel(Transform parent)
+        {
+            var root = CreateRect("Choice Panel", parent);
+            root.anchorMin = new Vector2(0.24f, 0.34f);
+            root.anchorMax = new Vector2(0.76f, 0.82f);
+            root.offsetMin = root.offsetMax = Vector2.zero;
+            var layout = root.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 18f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            // Button prefab
+            var go = new GameObject("ChoiceButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement), typeof(CanvasGroup));
+            go.GetComponent<Image>().color = new Color(0.14f, 0.15f, 0.2f, 0.94f);
+            go.GetComponent<LayoutElement>().preferredHeight = 84f;
+            var button = go.GetComponent<Button>();
+            var colors = button.colors;
+            colors.normalColor = new Color(0.62f, 0.62f, 0.66f);
+            colors.highlightedColor = Color.white;
+            colors.selectedColor = new Color(0.62f, 0.62f, 0.66f);
+            colors.pressedColor = new Color(0.85f, 0.7f, 0.55f);
+            colors.fadeDuration = 0.15f;
+            button.colors = colors;
+            var label = CreateText("Label", go.transform, "1.  Choice", 34, TextAlignmentOptions.MidlineLeft);
+            Stretch(label.rectTransform, new Vector2(32f, 0f), new Vector2(-32f, 0f));
+
+            EnsureFolder(PrefabDir);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/ChoiceButton.prefab");
+            Object.DestroyImmediate(go);
+
+            var panel = root.gameObject.AddComponent<ChoicePanel>();
+            Set(panel, "container", root);
+            Set(panel, "buttonPrefab", prefab.GetComponent<Button>());
+            return panel;
+        }
+
+        private static ScreenFader CreateFader(Transform parent)
+        {
+            var img = CreateImage("Fader", parent, Color.black);
+            Stretch(img.rectTransform);
+            img.raycastTarget = false;
+            var group = img.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 1f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
+
+            var title = CreateText("Title", img.transform, "", 64, TextAlignmentOptions.Center);
+            Stretch(title.rectTransform);
+            title.color = new Color(0.95f, 0.85f, 0.75f);
+            title.characterSpacing = 8f;
+
+            var fader = img.gameObject.AddComponent<ScreenFader>();
+            Set(fader, "titleLabel", title);
+            return fader;
+        }
+
+        private static void CreateHud(RectTransform root, DialogueRunner runner, Affinity affinity)
+        {
+            var save = CreateSmallButton("Save Button", root, "Save  F5", new Vector2(-250f, -40f));
+            var load = CreateSmallButton("Load Button", root, "Load  F9", new Vector2(-90f, -40f));
+
+            var toast = CreateText("Toast", root, "", 28, TextAlignmentOptions.MidlineRight);
+            toast.rectTransform.anchorMin = toast.rectTransform.anchorMax = new Vector2(1f, 1f);
+            toast.rectTransform.pivot = new Vector2(1f, 1f);
+            toast.rectTransform.sizeDelta = new Vector2(400f, 50f);
+            toast.rectTransform.anchoredPosition = new Vector2(-30f, -80f);
+
+            var close = CreateText("Closeness (F1)", root, "closeness 0", 24, TextAlignmentOptions.MidlineLeft);
+            close.rectTransform.anchorMin = close.rectTransform.anchorMax = new Vector2(0f, 1f);
+            close.rectTransform.pivot = new Vector2(0f, 1f);
+            close.rectTransform.sizeDelta = new Vector2(400f, 40f);
+            close.rectTransform.anchoredPosition = new Vector2(30f, -24f);
+            close.color = new Color(1f, 1f, 1f, 0.45f);
+
+            var hud = root.gameObject.AddComponent<HudUI>();
+            Set(hud, "runner", runner);
+            Set(hud, "affinity", affinity);
+            Set(hud, "saveButton", save);
+            Set(hud, "loadButton", load);
+            Set(hud, "toastLabel", toast);
+            Set(hud, "closenessLabel", close);
+        }
+
+        private static Button CreateSmallButton(string name, Transform parent, string text, Vector2 pos)
+        {
+            var img = CreateImage(name, parent, new Color(0.1f, 0.1f, 0.13f, 0.75f));
+            img.raycastTarget = true;
+            var rt = img.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.sizeDelta = new Vector2(140f, 46f);
+            rt.anchoredPosition = pos;
+            var button = img.gameObject.AddComponent<Button>();
+            var label = CreateText("Label", img.transform, text, 22, TextAlignmentOptions.Center);
+            Stretch(label.rectTransform);
+            return button;
+        }
+
+        // =================================================================
+        // Helpers
+        // =================================================================
+
+        private static Canvas CreateCanvas(string name, RenderMode mode, int order, Camera cam, bool raycaster)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = mode;
+            canvas.sortingOrder = order;
+            if (cam != null)
+            {
+                canvas.worldCamera = cam;
+                canvas.planeDistance = 10f;
+            }
+            var scaler = go.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            if (raycaster) go.AddComponent<GraphicRaycaster>();
+            return canvas;
+        }
+
+        private static RectTransform CreateRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        private static Image CreateImage(string name, Transform parent, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static TextMeshProUGUI CreateText(string name, Transform parent, string text, float size, TextAlignmentOptions align)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var t = go.AddComponent<TextMeshProUGUI>();
+            t.text = text;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = Color.white;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private static void Stretch(RectTransform rt) => Stretch(rt, Vector2.zero, Vector2.zero);
+
+        private static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+        }
+
+        private static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            int slash = path.LastIndexOf('/');
+            EnsureFolder(path.Substring(0, slash));
+            AssetDatabase.CreateFolder(path.Substring(0, slash), path.Substring(slash + 1));
+        }
+
+        /// <summary>Assigns a (possibly private) [SerializeField] through the serialization system.</summary>
+        private static void Set(Object target, string property, object value)
+        {
+            var so = new SerializedObject(target);
+            var p = so.FindProperty(property);
+            if (p == null) { Debug.LogError($"[VN] {target.GetType().Name} has no serialized field '{property}'"); return; }
+            switch (value)
+            {
+                case Object o: p.objectReferenceValue = o; break;
+                case string s: p.stringValue = s; break;
+                case float f: p.floatValue = f; break;
+                case bool b: p.boolValue = b; break;
+                case Color c: p.colorValue = c; break;
+                case System.Enum e: p.enumValueIndex = System.Convert.ToInt32(e); break;
+                case int i: p.intValue = i; break;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void SetList(Object target, string property, IList<Object> items)
+        {
+            var so = new SerializedObject(target);
+            var p = so.FindProperty(property);
+            p.arraySize = items.Count;
+            for (int i = 0; i < items.Count; i++) p.GetArrayElementAtIndex(i).objectReferenceValue = items[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+}

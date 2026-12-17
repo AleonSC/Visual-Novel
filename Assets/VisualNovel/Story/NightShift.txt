@@ -1,0 +1,256 @@
+// =====================================================================
+//  NIGHT SHIFT  -  sample story (placeholder lines, full outline)
+//  Compile: right-click this file > Visual Novel > Compile Story Script
+//  Format reference: Story/README_StoryFormat.md
+//
+//  Closeness: starts at 0. Max reachable here is 7.
+//    >= 6  -> end_close   "One More Minute"
+//    >= 3  -> end_warm    "Same Time Tomorrow"
+//    else  -> end_distant "Back Inside"
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// NODE 1  -  Break room, slow night
+// ---------------------------------------------------------------------
+=== n01_breakroom
+@ambient breakroom 0
+@bg breakroom 3
+NARRATOR: 3:12 a.m. The break room hums the way it always does. The fridge, the lights, the vending machine that ate Dana's dollar back in October.
+@show dana right tired
+DANA (tired): Is it just me, or has the clock stopped moving?
+@show maya left neutral
+MAYA (neutral): It moved. Backwards, I think. I watched it.
+DANA (laugh): That explains a lot.
+MAYA (tired): Four more hours of nobody calling, nobody coming in, and me pretending to file things.
+* (+1) "I like it, honestly. Quiet nights are kind of nice." -> n01_quiet
+* (+0) "Don't jinx it. Someone always calls at five." -> n01_jinx
+
+=== n01_quiet
+MAYA (amused): Kind of nice. Listen to you. Give it a year.
+DANA (soft): Maybe it's the company.
+MAYA (smirk): Careful. I'll start believing things.
+-> n02_go_out
+
+=== n01_jinx
+MAYA (smirk): Five-oh-two. Every time. Like they wait for it.
+DANA (neutral): Like they know you just sat down.
+-> n02_go_out
+
+
+// ---------------------------------------------------------------------
+// NODE 2  -  "I'm stepping out"
+// ---------------------------------------------------------------------
+=== n02_go_out
+MAYA (neutral): I'm stepping out back. I need air that doesn't smell like toner.
+NARRATOR: She pats her jacket pocket. The square outline of a pack.
+* (+1) "Mind if I come with you?" -> n02_ask
+* (+0) "I'll hold down the fort." -> n02_stay
+
+=== n02_ask
+MAYA (amused): You don't even smoke.
+DANA (shy): I breathe. That's half of it.
+MAYA (smirk): Fair. Grab your coat, it's cold out there.
+-> n03_alley
+
+=== n02_stay
+MAYA (thoughtful): The fort's been standing for thirty years. It'll survive ten minutes without you.
+MAYA (neutral): Come on. Grab your coat.
+-> n03_alley
+
+
+// ---------------------------------------------------------------------
+// NODE 3  -  Outside: the alley at night
+// ---------------------------------------------------------------------
+=== n03_alley
+@hide maya 0.6
+@hide dana 0.6
+@ambient alley 3
+@bg alley 3
+NARRATOR: The back door sighs shut behind them. Wet asphalt, a dumpster, one sodium lamp buzzing over the loading dock. Somewhere far off, the highway breathes.
+@show maya left tired
+@show dana right neutral
+DANA (surprised): Oh. It's actually nice out here.
+MAYA (neutral): Don't tell anyone. They'll put a vending machine in it.
+
+
+// ---------------------------------------------------------------------
+// NODE 4  -  Maya lights up
+// ---------------------------------------------------------------------
+=== n04_light_up
+NARRATOR: Maya shakes a cigarette loose and cups her hand around the lighter.
+@sfx lighter
+@wait 0.6
+@ember maya
+@puff maya
+NARRATOR: The tip flares orange. She lets the smoke out slowly, up toward the lamp, like she's giving it back.
+MAYA (soft): ...Better.
+
+
+// ---------------------------------------------------------------------
+// NODE 5  -  Dana hesitates
+// ---------------------------------------------------------------------
+=== n05_hesitate
+NARRATOR: Dana leans against the wall beside her. Not quite touching. Her eyes keep drifting to the ember.
+MAYA (smirk): You're staring.
+DANA (shy): I'm not. I'm... observing.
+DANA (curious): My dad smoked. I used to like the smell of it on his jacket. Is that weird?
+MAYA (amused): Little bit. I'll allow it.
+
+
+// ---------------------------------------------------------------------
+// NODE 6  -  Maya offers it
+// ---------------------------------------------------------------------
+=== n06_offer
+NARRATOR: Maya turns the cigarette around in her fingers and holds it out to her.
+MAYA (soft): One drag. Then you can say the night shift corrupted you.
+~ if closeness >= 2: One drag. Then you can tell people I corrupted you.
+* (+2) Take it. -> n06_take
+* (+1) "I'll just stand in your smoke, if that's okay." -> n06_stand
+* (+0) "I'm good. Really." -> n06_decline
+
+=== n06_take
+@ember dana
+NARRATOR: Their fingers brush on the handoff. Dana's are cold. Maya's aren't.
+@puff dana
+DANA (surprised): That's... okay. That's terrible. Why do you do this?
+MAYA (amused): You're holding it like a pencil.
+DANA (laugh): I'm holding it like a professional.
+@ember maya
+NARRATOR: She hands it back. Maya doesn't wipe the filter.
+-> n07_work
+
+=== n06_stand
+NARRATOR: Dana shifts closer, close enough that their shoulders almost meet. The smoke drifts between them.
+MAYA (amused): Secondhand. Very responsible.
+DANA (soft): I'm a very responsible person.
+-> n07_work
+
+=== n06_decline
+@puff maya
+MAYA (neutral): Smart. Smarter than me.
+NARRATOR: She takes the drag herself and tips her head back against the brick.
+-> n07_work
+
+
+// ---------------------------------------------------------------------
+// NODE 7  -  Talking about work
+// ---------------------------------------------------------------------
+=== n07_work
+DANA (curious): Can I ask you something? How long have you been on nights?
+MAYA (tired): Four years in March. You stop noticing the sun. It turns into a rumor.
+MAYA (thoughtful): I keep saying I'll switch to days. Then I don't.
+* (+1) "Why do you stay?" -> n07_why
+* (+1) "Days are overrated. Everyone's so awake." -> n07_joke
+* (-1) "You should just quit. Find something better." -> n07_advice
+
+=== n07_why
+MAYA (thoughtful): Nobody needs anything from you at four a.m. It's the only time my head is quiet.
+MAYA (soft): ...That's the most honest thing I've said all week. Don't get used to it.
+-> n08_life
+
+=== n07_joke
+MAYA (amused): Right? Chirping. Having opinions about breakfast.
+DANA (laugh): Making eye contact.
+MAYA (smirk): Monsters, all of them.
+-> n08_life
+
+=== n07_advice
+MAYA (neutral): Yeah. Probably.
+NARRATOR: She says it to the lamp, not to Dana. The ember dims a little.
+DANA (shy): Sorry. That came out wrong.
+MAYA (tired): No, it came out right. That's the annoying part.
+-> n08_life
+
+
+// ---------------------------------------------------------------------
+// NODE 8  -  Talking about life
+// ---------------------------------------------------------------------
+=== n08_life
+@puff maya
+MAYA (neutral): What about you? Nobody takes the night shift on purpose.
+DANA (thoughtful): I moved here in August. Didn't know anyone. Nights felt easier than eating lunch alone at a table full of strangers.
+DANA (soft): Turns out nights are where the good people hide.
+~ if closeness >= 4: Turns out nights are where the good people hide. Some of them even share.
+MAYA (soft): Good people. Huh.
+~ if closeness < 2: Good people. Don't let anyone hear you say that about me.
+~ if closeness >= 4: Good people. Huh. Nobody's called me that in a while.
+
+
+// ---------------------------------------------------------------------
+// NODE 9  -  The moment of closeness
+// ---------------------------------------------------------------------
+=== n09_moment
+NARRATOR: A car passes on the main road. Its headlights sweep the alley and are gone, and it's darker than before.
+MAYA (soft): You're easy to talk to, you know that? It's a problem.
+~ if closeness >= 4: You're easy to talk to. I keep telling you things. It's becoming a problem.
+* (+2) "So are you." -> n09_same
+* (+2) Say nothing. Just hold her gaze. -> n09_gaze if closeness >= 3
+* (+0) "Must be the nicotine talking." -> n09_deflect
+
+=== n09_same
+NARRATOR: Maya looks over. Really looks, maybe for the first time tonight.
+MAYA (soft): Yeah?
+DANA (soft): Yeah.
+-> n10_break_ends
+
+=== n09_gaze
+NARRATOR: Dana doesn't answer. She just looks back. The lamp buzzes. Neither of them looks away first, and then both of them do, at the same time, and laugh.
+MAYA (amused): Okay. Okay.
+-> n10_break_ends
+
+=== n09_deflect
+MAYA (smirk): Must be. Cheap stuff, too.
+NARRATOR: The moment folds itself up and goes back in its pocket.
+-> n10_break_ends
+
+
+// ---------------------------------------------------------------------
+// NODE 10  -  The break ends -> ending by closeness
+// ---------------------------------------------------------------------
+=== n10_break_ends
+@sfx phone
+NARRATOR: Dana's phone buzzes. 3:31. The break is over, by the rules nobody enforces.
+MAYA (tired): That's us.
+if closeness >= 6 -> end_close
+if closeness >= 3 -> end_warm
+-> end_distant
+
+
+// ---------------------------------------------------------------------
+// ENDING A  -  low closeness
+// ---------------------------------------------------------------------
+=== end_distant
+@ember off
+NARRATOR: Maya grinds the cigarette out against the brick and drops it in the coffee can by the door.
+MAYA (neutral): Back to the glamour.
+DANA (neutral): Right behind you.
+@hide maya 1.2
+NARRATOR: The door sighs open, then shut. Dana stays a second longer, alone with the lamp, and then follows.
+@end Back Inside
+
+
+// ---------------------------------------------------------------------
+// ENDING B  -  medium closeness
+// ---------------------------------------------------------------------
+=== end_warm
+NARRATOR: Maya takes one last drag and offers the end of it to Dana, who shakes her head, smiling.
+@ember off
+MAYA (amused): Same time tomorrow?
+DANA (soft): It's a date. Not a date. A break.
+MAYA (smirk): Sure. A break.
+@end Same Time Tomorrow
+
+
+// ---------------------------------------------------------------------
+// ENDING C  -  high closeness
+// ---------------------------------------------------------------------
+=== end_close
+NARRATOR: Maya doesn't move toward the door. She shrugs out of her jacket instead and drapes it over Dana's shoulders.
+DANA (surprised): You'll freeze.
+MAYA (soft): Two more minutes. The fort can wait.
+NARRATOR: Dana pulls the jacket closer. It smells like smoke and something warmer underneath. They stand shoulder to shoulder now, nothing between them, and watch the last of it burn down.
+@ember off
+DANA (soft): Same time tomorrow?
+MAYA (soft): Every night, if you want.
+@end One More Minute
