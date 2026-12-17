@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359385b2c6bd7e9a8b0f7f05527b50d7, type: 3}
+  m_Name: n09_moment
+  m_EditorClassIdentifier: 
+  id: n09_moment
+  speaker: ""
+  expression: ""
+  text: "A car passes on the main road. Its headlights sweep the alley and are gone, and it's darker than before."
+  variants: []
+  commands: []
+  next: {fileID: 11400000, guid: 484a0a7c714573db42a7700976f8cee0, type: 2}
+  choices: []
+  routes: []
+  endingTitle: ""

@@ -33,7 +33,7 @@ Assets/VisualNovel/
 │  ├─ Util/       PlaceholderArt.cs, ProceduralAudio.cs
 │  └─ Editor/     StoryScriptParser.cs, StoryCompiler.cs, DemoSceneBuilder.cs
 ├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
-│                 → generated: NightShift.asset + NightShift_Lines/*.asset
+│                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
 ├─ Scenes/        → generated: NightShift.unity
 ├─ Art/           Backgrounds/, Characters/  (drop real art here)

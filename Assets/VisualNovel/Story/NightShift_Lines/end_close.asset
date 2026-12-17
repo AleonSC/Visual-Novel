@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359385b2c6bd7e9a8b0f7f05527b50d7, type: 3}
+  m_Name: end_close
+  m_EditorClassIdentifier: 
+  id: end_close
+  speaker: ""
+  expression: ""
+  text: "Maya doesn't move toward the door. She shrugs out of her jacket instead and drapes it over Dana's shoulders."
+  variants: []
+  commands: []
+  next: {fileID: 11400000, guid: 98cd131634b750f737271dc4fe86f697, type: 2}
+  choices: []
+  routes: []
+  endingTitle: ""

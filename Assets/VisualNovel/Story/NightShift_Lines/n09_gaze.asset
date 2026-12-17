@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359385b2c6bd7e9a8b0f7f05527b50d7, type: 3}
+  m_Name: n09_gaze
+  m_EditorClassIdentifier: 
+  id: n09_gaze
+  speaker: ""
+  expression: ""
+  text: "Dana doesn't answer. She just looks back. The lamp buzzes. Neither of them looks away first, and then both of them do, at the same time, and laugh."
+  variants: []
+  commands: []
+  next: {fileID: 11400000, guid: efdda2fc0b112173092845e50262f918, type: 2}
+  choices: []
+  routes: []
+  endingTitle: ""

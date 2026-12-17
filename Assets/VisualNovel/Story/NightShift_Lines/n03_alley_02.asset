@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359385b2c6bd7e9a8b0f7f05527b50d7, type: 3}
+  m_Name: n03_alley_02
+  m_EditorClassIdentifier: 
+  id: n03_alley_02
+  speaker: "dana"
+  expression: "surprised"
+  text: "Oh. It's actually nice out here."
+  variants: []
+  commands:
+  - type: 1
+    target: "maya"
+    value: "tired"
+    position: "left"
+    duration: -1
+  - type: 1
+    target: "dana"
+    value: "neutral"
+    position: "right"
+    duration: -1
+  next: {fileID: 11400000, guid: 057fcde05874163474e9f0b318efc3ea, type: 2}
+  choices: []
+  routes: []
+  endingTitle: ""
