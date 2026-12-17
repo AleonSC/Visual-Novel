@@ -166,11 +166,11 @@ namespace NightShift.EditorTools
             var hand = CreateRect("HandAnchor", go.transform);
             hand.anchorMin = hand.anchorMax = new Vector2(0.5f, 0f);
             hand.sizeDelta = new Vector2(10f, 10f);
-            hand.anchoredPosition = new Vector2(205f, 400f);
+            hand.anchoredPosition = new Vector2(160f, 480f); // fingertips of the raised hand in the sprite art
             var mouth = CreateRect("MouthAnchor", go.transform);
             mouth.anchorMin = mouth.anchorMax = new Vector2(0.5f, 0f);
             mouth.sizeDelta = new Vector2(10f, 10f);
-            mouth.anchoredPosition = new Vector2(45f, 655f);
+            mouth.anchoredPosition = new Vector2(10f, 614f);
 
             var label = CreateText("PlaceholderLabel", go.transform, display, 34, TextAlignmentOptions.Center);
             label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0f);
@@ -190,7 +190,8 @@ namespace NightShift.EditorTools
             Set(view, "placeholderHair", hair);
             Set(view, "placeholderLabel", label);
 
-            // Placeholder expressions: no sprites yet, just a slight tint so changes are visible.
+            // Expressions: use Art/Characters/<id>_<expression>.png when present,
+            // otherwise the placeholder silhouette with a slight tint so changes are visible.
             var so = new SerializedObject(view);
             var list = so.FindProperty("expressions");
             var tints = new (string name, Color tint)[]
@@ -205,11 +206,30 @@ namespace NightShift.EditorTools
             {
                 var e = list.GetArrayElementAtIndex(i);
                 e.FindPropertyRelative("name").stringValue = tints[i].name;
-                e.FindPropertyRelative("sprite").objectReferenceValue = null;
-                e.FindPropertyRelative("tint").colorValue = tints[i].tint;
+                var sprite = LoadCharacterSprite(id, tints[i].name);
+                e.FindPropertyRelative("sprite").objectReferenceValue = sprite;
+                e.FindPropertyRelative("tint").colorValue = sprite != null ? Color.white : tints[i].tint;
+                if (sprite != null) so.FindProperty("baseColor").colorValue = Color.white; // real art: no body tint
             }
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
+        }
+
+        /// <summary>Loads Art/Characters/{id}_{expression}.png, making sure it is imported as a Sprite.</summary>
+        private static Sprite LoadCharacterSprite(string id, string expression)
+        {
+            string path = $"{Root}/Art/Characters/{id}_{expression}.png";
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) return null;
+            if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
         private static DialogueBoxUI CreateDialogueBox(Transform parent)

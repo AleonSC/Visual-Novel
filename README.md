@@ -36,7 +36,7 @@ Assets/VisualNovel/
 │                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
 ├─ Scenes/        → generated: NightShift.unity
-├─ Art/           Backgrounds/, Characters/  (drop real art here)
+├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each · Backgrounds/ (drop real art here)
 └─ Audio/         (drop real loops/SFX here)
 ```
 
@@ -85,6 +85,16 @@ the Inspector, but a recompile overwrites lines that came from the script.
    - HUD: `HudUI` with Save/Load buttons, a toast TMP and a closeness TMP.
    - Fader (last child, so it covers everything): black Image + CanvasGroup + `ScreenFader` → Title TMP.
 6. **Visual Novel** object: `Affinity` + `StageDirector` + `DialogueRunner`. Fill in every reference, and assign the compiled `NightShift.asset` to the runner.
+
+## Character art
+
+`Art/Characters/{maya|dana}_{expression}.png`: flat-vector busts, 612×980 at 2×, transparent background.
+**Build Demo Scene** imports them as sprites and assigns them automatically. Preview: `Tools/CharacterArt/preview.png`.
+To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
+
+```bash
+python3 Tools/CharacterArt/make_characters.py /tmp/svg && node Tools/CharacterArt/render.js /tmp/svg Assets/VisualNovel/Art/Characters
+```
 
 ## Replacing the placeholders
 
