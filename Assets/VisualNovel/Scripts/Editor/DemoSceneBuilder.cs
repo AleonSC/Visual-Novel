@@ -45,6 +45,7 @@ namespace NightShift.EditorTools
             BuildSelfBuildingScene(ClipTreeScenePath, "Clip Tree", typeof(ClipTreeGame));
             SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath);
             EditorSceneManager.OpenScene(MenuScenePath);
+            PlayFromMenu.Apply();
             Debug.Log("[VN] Built MainMenu, NightShift and ClipTree. Open MainMenu and press Play.");
         }
 

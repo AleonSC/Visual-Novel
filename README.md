@@ -15,7 +15,8 @@ runs before you have any art.
 2. Copy `Assets/VisualNovel/` from this repo into the new project's `Assets/`.
 3. **Window → TextMeshPro → Import TMP Essential Resources.**
 4. **Tools → Visual Novel → Build All Scenes.**
-5. Press Play (the `MainMenu` scene opens after step 4).
+5. Press Play. In the Editor, Play always starts at the main menu, whatever scene is open
+   (toggle: **Tools → Visual Novel → Play Starts at Main Menu**).
 
 **Menu:** click a story or press its number · Esc quits (in a build).
 
