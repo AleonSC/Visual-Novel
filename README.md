@@ -31,6 +31,8 @@ puts the scenes in Build Settings (menu first). Run it again at any time to rebu
 
 1. **Import folder…** opens an in-game folder browser (type/paste a path, or click through folders;
    in the Editor there's also a **System dialog…** button). It lists the video clips in the folder.
+   Or click **Pick files…** to open the Windows Explorer dialog and Ctrl/Shift-click specific clips
+   (Windows builds and the Editor; on macOS/Linux builds use Import folder).
 2. **First import:** the first clip (by file name) becomes the **start**; every other clip becomes a
    choice shown when the start clip ends.
 3. **Branch further:** click any clip in the tree to select it, then either import another folder
@@ -53,7 +55,7 @@ depend on the OS. On Linux, use VP8 webm.
 Assets/VisualNovel/
 ├─ Scripts/
 │  ├─ Anthology/  MainMenu.cs (self-building menu), SceneNav.cs
-│  ├─ ClipTree/   ClipTreeGame.cs (custom scenario), ClipTreeData.cs (tree + JSON), FolderBrowser.cs
+│  ├─ ClipTree/   ClipTreeGame.cs (custom scenario), ClipTreeData.cs (tree + JSON), FolderBrowser.cs, NativeFileDialog.cs
 │  ├─ Core/       Affinity.cs (closeness), ClosenessCondition.cs, VNInput.cs (old + new Input System)
 │  ├─ Dialogue/   DialogueLine.cs (ScriptableObject), DialogueStory.cs, StageCommand.cs, DialogueRunner.cs
 │  ├─ Stage/      StageDirector.cs (scene manager), CharacterView.cs, ScreenFader.cs

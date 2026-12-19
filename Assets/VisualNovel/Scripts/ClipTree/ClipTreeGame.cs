@@ -362,6 +362,14 @@ namespace NightShift.ClipTree
             SetMode(Mode.Tree);
         }
 
+        /// <summary>Windows Explorer "Open" dialog: Ctrl/Shift-click to pick several clips.</summary>
+        private void PickFiles()
+        {
+            var files = NativeFileDialog.PickVideos("Pick video clips", data.lastFolder);
+            if (files.Count == 0) return; // cancelled
+            OnFolderChosen(Path.GetDirectoryName(files[0]), files);
+        }
+
         private void OnFolderChosen(string folder, List<string> files)
         {
             SetMode(Mode.Tree);
@@ -591,6 +599,8 @@ namespace NightShift.ClipTree
             title.color = new Color(0.95f, 0.85f, 0.75f);
             RuntimeUI.Size(title, preferredWidth: 280f);
             RuntimeUI.Size(RuntimeUI.MakeButton("Import", bar, "Import folder...", OpenBrowser, 24f), preferredWidth: 240f);
+            if (NativeFileDialog.IsAvailable)
+                RuntimeUI.Size(RuntimeUI.MakeButton("Pick Files", bar, "Pick files...", PickFiles, 24f), preferredWidth: 220f);
             var play = RuntimeUI.MakeButton("Play", bar, "Play from start", PlayFromStart, 24f);
             play.GetComponent<Image>().color = new Color(0.55f, 0.33f, 0.16f, 1f);
             RuntimeUI.Size(play, preferredWidth: 240f);
@@ -602,7 +612,7 @@ namespace NightShift.ClipTree
             treeScroll = RuntimeUI.MakeScroll("Tree", treeScreen, out treeContent, false, true);
             RuntimeUI.Anchor((RectTransform)treeScroll.transform, 0f, 0f, 0.7f, 1f, 24f, 24f, 12f, 104f);
             emptyHint = RuntimeUI.MakeText("Empty Hint", treeScroll.transform,
-                "No clips yet.\n\nClick <b>Import folder...</b> and pick a folder of videos.\n" +
+                "No clips yet.\n\nClick <b>Import folder...</b> or <b>Pick files...</b> to add videos.\n" +
                 "<alpha=#99>The first clip becomes the start; the others become the choices shown when it ends.\n" +
                 "Then select any clip and import or add more clips to branch further.",
                 30, TextAlignmentOptions.Center);
