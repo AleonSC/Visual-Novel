@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using NightShift.Anthology;
 using NightShift.Core;
 using NightShift.Save;
 using NightShift.Stage;
@@ -22,6 +23,8 @@ namespace NightShift.Dialogue
         [SerializeField] private ChoicePanel choicePanel;
         [SerializeField] private bool autoStart = true;
         [SerializeField] private int saveSlot = 0;
+        [Tooltip("After the ending card, a click returns to the anthology menu (if there is one) instead of replaying.")]
+        [SerializeField] private bool returnToMenuOnEnd = true;
 
         private Coroutine playing;
         private bool advanceQueued;
@@ -48,7 +51,7 @@ namespace NightShift.Dialogue
             if (story == null || story.startLine == null)
             {
                 Debug.LogError("[Dialogue] No story / start line assigned. Select the 'Visual Novel' object and set " +
-                               "Story to Story/NightShift.asset, or re-run Tools > Visual Novel > Build Demo Scene.", this);
+                               "Story to Story/NightShift.asset, or re-run Tools > Visual Novel > Build All Scenes.", this);
                 return;
             }
             StopPlaying();
@@ -187,7 +190,8 @@ namespace NightShift.Dialogue
             yield return director.Fader.ShowTitle(title);
             yield return new WaitForSeconds(1f);
             advanceQueued = false;
-            while (!ConsumeAdvance()) yield return null; // click to play again
+            while (!ConsumeAdvance()) yield return null; // click to continue
+            if (returnToMenuOnEnd && SceneNav.ToMenu()) yield break;
             Begin();
         }
 

@@ -1,4 +1,5 @@
 using System.Collections;
+using NightShift.Anthology;
 using NightShift.Core;
 using NightShift.Dialogue;
 using TMPro;
@@ -7,13 +8,14 @@ using UnityEngine.UI;
 
 namespace NightShift.UI
 {
-    /// <summary>Save/Load buttons (also F5/F9), a toast message, and a closeness readout (F1 toggles).</summary>
+    /// <summary>Save/Load buttons (also F5/F9), a Menu button (also Esc), a toast message, and a closeness readout (F1 toggles).</summary>
     public class HudUI : MonoBehaviour
     {
         [SerializeField] private DialogueRunner runner;
         [SerializeField] private Affinity affinity;
         [SerializeField] private Button saveButton;
         [SerializeField] private Button loadButton;
+        [SerializeField] private Button menuButton;
         [SerializeField] private TMP_Text toastLabel;
         [SerializeField] private TMP_Text closenessLabel;
         [SerializeField] private bool showCloseness = true;
@@ -24,6 +26,8 @@ namespace NightShift.UI
         {
             if (saveButton) saveButton.onClick.AddListener(Save);
             if (loadButton) loadButton.onClick.AddListener(Load);
+            if (menuButton) menuButton.onClick.AddListener(Menu);
+            if (menuButton) menuButton.gameObject.SetActive(SceneNav.HasMenu);
             if (affinity) affinity.Changed += (_, __) => RefreshCloseness();
             if (toastLabel) toastLabel.alpha = 0f;
             RefreshCloseness();
@@ -33,6 +37,7 @@ namespace NightShift.UI
         {
             if (VNInput.SaveKey) Save();
             if (VNInput.LoadKey) Load();
+            if (VNInput.BackKey) Menu();
             if (VNInput.DebugKey) { showCloseness = !showCloseness; RefreshCloseness(); }
         }
 
@@ -46,6 +51,12 @@ namespace NightShift.UI
         {
             VNInput.ClearSelection();
             Toast(runner.LoadGame() ? "Loaded." : "No save found.");
+        }
+
+        private void Menu()
+        {
+            VNInput.ClearSelection();
+            SceneNav.ToMenu();
         }
 
         private void RefreshCloseness()

@@ -24,13 +24,19 @@ namespace NightShift.Core
         public static bool SaveKey => Kb != null && Kb.f5Key.wasPressedThisFrame;
         public static bool LoadKey => Kb != null && Kb.f9Key.wasPressedThisFrame;
         public static bool DebugKey => Kb != null && Kb.f1Key.wasPressedThisFrame;
+        public static bool BackKey => Kb != null && Kb.escapeKey.wasPressedThisFrame;
 
+        private static readonly Key[] Digits =
+            { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
+        private static readonly Key[] Numpad =
+            { Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5, Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9 };
+
+        /// <summary>0-based index of the number key (1-9) pressed this frame, or -1.</summary>
         public static int ChoiceKey()
         {
             if (Kb == null) return -1;
-            if (Kb.digit1Key.wasPressedThisFrame || Kb.numpad1Key.wasPressedThisFrame) return 0;
-            if (Kb.digit2Key.wasPressedThisFrame || Kb.numpad2Key.wasPressedThisFrame) return 1;
-            if (Kb.digit3Key.wasPressedThisFrame || Kb.numpad3Key.wasPressedThisFrame) return 2;
+            for (int i = 0; i < Digits.Length; i++)
+                if (Kb[Digits[i]].wasPressedThisFrame || Kb[Numpad[i]].wasPressedThisFrame) return i;
             return -1;
         }
 #else
@@ -41,12 +47,13 @@ namespace NightShift.Core
         public static bool SaveKey => Input.GetKeyDown(KeyCode.F5);
         public static bool LoadKey => Input.GetKeyDown(KeyCode.F9);
         public static bool DebugKey => Input.GetKeyDown(KeyCode.F1);
+        public static bool BackKey => Input.GetKeyDown(KeyCode.Escape);
 
+        /// <summary>0-based index of the number key (1-9) pressed this frame, or -1.</summary>
         public static int ChoiceKey()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) return 0;
-            if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) return 1;
-            if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) return 2;
+            for (int i = 0; i < 9; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) return i;
             return -1;
         }
 #endif

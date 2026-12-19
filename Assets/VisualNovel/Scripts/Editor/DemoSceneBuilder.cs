@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System;
 using NightShift.Ambient;
+using NightShift.Anthology;
+using NightShift.ClipTree;
 using NightShift.Core;
 using NightShift.Dialogue;
 using NightShift.Stage;
@@ -17,10 +20,11 @@ using Object = UnityEngine.Object;
 namespace NightShift.EditorTools
 {
     /// <summary>
-    /// Tools > Visual Novel > Build Demo Scene
-    /// Compiles the sample story, builds the whole scene (camera, canvases, characters,
-    /// dialogue box, choices, HUD, fader, ember + smoke, ambient audio), wires every reference,
-    /// saves prefabs, and adds the scene to Build Settings. Safe to re-run.
+    /// Tools > Visual Novel > Build All Scenes
+    /// Builds the anthology: the main menu, Night Shift (compiles the story, builds the whole scene:
+    /// camera, canvases, characters, dialogue box, choices, HUD, fader, ember + smoke, ambient audio,
+    /// wires every reference, saves prefabs) and Clip Tree, then puts them in Build Settings
+    /// with the menu first. Safe to re-run.
     /// </summary>
     public static class DemoSceneBuilder
     {
@@ -28,29 +32,63 @@ namespace NightShift.EditorTools
         private const string StoryScript = Root + "/Story/NightShift.txt";
         private const string ScenePath = Root + "/Scenes/NightShift.unity";
         private const string PrefabDir = Root + "/Prefabs";
+        private const string MenuScenePath = Root + "/Scenes/MainMenu.unity";
+        private const string ClipTreeScenePath = Root + "/Scenes/ClipTree.unity";
 
-        [MenuItem("Tools/Visual Novel/Build Demo Scene")]
+        [MenuItem("Tools/Visual Novel/Build All Scenes")]
+        public static void BuildAll()
+        {
+            if (!Prechecks()) return;
+            if (!BuildNightShift()) return;
+            BuildSelfBuildingScene(MenuScenePath, "Main Menu", typeof(MainMenu));
+            BuildSelfBuildingScene(ClipTreeScenePath, "Clip Tree", typeof(ClipTreeGame));
+            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath);
+            EditorSceneManager.OpenScene(MenuScenePath);
+            Debug.Log("[VN] Built MainMenu, NightShift and ClipTree. Open MainMenu and press Play.");
+        }
+
+        [MenuItem("Tools/Visual Novel/Rebuild Night Shift Scene Only")]
         public static void Build()
+        {
+            if (!Prechecks()) return;
+            if (!BuildNightShift()) return;
+            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath);
+        }
+
+        private static bool Prechecks()
         {
             if (AssetDatabase.FindAssets("t:TMP_Settings").Length == 0)
             {
                 EditorUtility.DisplayDialog("TextMeshPro needed",
                     "Import TMP Essentials first:\nWindow > TextMeshPro > Import TMP Essential Resources\n\nThen run this again.", "OK");
-                return;
+                return false;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            return EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
+        }
 
-            var script = AssetDatabase.LoadAssetAtPath<TextAsset>(StoryScript);
-            var story = script != null ? StoryCompiler.Compile(script) : null;
-            if (story == null)
-            {
-                EditorUtility.DisplayDialog("Story failed", $"Could not compile {StoryScript}. See the Console.", "OK");
-                return;
-            }
-
+        /// <summary>A scene with a camera, an EventSystem and one component that builds its own UI at runtime.</summary>
+        private static void BuildSelfBuildingScene(string path, string objectName, Type component)
+        {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            CreateCamera();
+            CreateEventSystem();
+            new GameObject(objectName, component);
+            EnsureFolder(Root + "/Scenes");
+            EditorSceneManager.SaveScene(scene, path);
+        }
 
-            // ---------- Camera + EventSystem ----------
+        /// <summary>Puts the given scenes first in Build Settings, in order, keeping any others after them.</summary>
+        private static void SetBuildScenes(params string[] paths)
+        {
+            var existing = EditorBuildSettings.scenes.Where(s => !paths.Contains(s.path)).ToList();
+            var ordered = paths.Where(p => AssetDatabase.LoadAssetAtPath<SceneAsset>(p) != null)
+                .Select(p => new EditorBuildSettingsScene(p, true)).ToList();
+            ordered.AddRange(existing);
+            EditorBuildSettings.scenes = ordered.ToArray();
+        }
+
+        private static Camera CreateCamera()
+        {
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
             cam.orthographic = true;
@@ -59,13 +97,34 @@ namespace NightShift.EditorTools
             cam.backgroundColor = Color.black;
             camGo.transform.position = new Vector3(0f, 0f, -10f);
             camGo.AddComponent<AudioListener>();
+            return cam;
+        }
 
+        private static void CreateEventSystem()
+        {
             var es = new GameObject("EventSystem", typeof(EventSystem));
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
             es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
 #else
             es.AddComponent<StandaloneInputModule>();
 #endif
+        }
+
+        private static bool BuildNightShift()
+        {
+            var script = AssetDatabase.LoadAssetAtPath<TextAsset>(StoryScript);
+            var story = script != null ? StoryCompiler.Compile(script) : null;
+            if (story == null)
+            {
+                EditorUtility.DisplayDialog("Story failed", $"Could not compile {StoryScript}. See the Console.", "OK");
+                return false;
+            }
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // ---------- Camera + EventSystem ----------
+            var cam = CreateCamera();
+            CreateEventSystem();
 
             // ---------- Stage (background + characters), rendered by the camera ----------
             var stage = CreateCanvas("Stage Canvas", RenderMode.ScreenSpaceCamera, 0, cam, false);
@@ -130,14 +189,9 @@ namespace NightShift.EditorTools
 
             EnsureFolder(Root + "/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
-            var scenes = EditorBuildSettings.scenes.ToList();
-            if (!scenes.Any(s => s.path == ScenePath))
-            {
-                scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
-                EditorBuildSettings.scenes = scenes.ToArray();
-            }
             Selection.activeGameObject = vn;
-            Debug.Log($"[VN] Demo scene built: {ScenePath}. Press Play.");
+            Debug.Log($"[VN] Night Shift scene built: {ScenePath}.");
+            return true;
         }
 
         // =================================================================
@@ -226,7 +280,7 @@ namespace NightShift.EditorTools
             var views = Object.FindObjectsOfType<CharacterView>(true);
             if (views.Length == 0)
             {
-                EditorUtility.DisplayDialog("No characters", "Open the Night Shift scene first (or run Build Demo Scene).", "OK");
+                EditorUtility.DisplayDialog("No characters", "Open the Night Shift scene first (or run Build All Scenes).", "OK");
                 return;
             }
 
@@ -398,6 +452,7 @@ namespace NightShift.EditorTools
         {
             var save = CreateSmallButton("Save Button", root, "Save  F5", new Vector2(-250f, -40f));
             var load = CreateSmallButton("Load Button", root, "Load  F9", new Vector2(-90f, -40f));
+            var menu = CreateSmallButton("Menu Button", root, "Menu  Esc", new Vector2(-410f, -40f));
 
             var toast = CreateText("Toast", root, "", 28, TextAlignmentOptions.MidlineRight);
             toast.rectTransform.anchorMin = toast.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -417,6 +472,7 @@ namespace NightShift.EditorTools
             Set(hud, "affinity", affinity);
             Set(hud, "saveButton", save);
             Set(hud, "loadButton", load);
+            Set(hud, "menuButton", menu);
             Set(hud, "toastLabel", toast);
             Set(hud, "closenessLabel", close);
         }

@@ -1,7 +1,11 @@
-# Night Shift — visual novel base (Unity 2022 LTS+)
+# After Hours — an anthology (Unity 2022 LTS+)
 
-Two coworkers, Maya and Dana, step outside on a night-shift break and share a cigarette.
-This repo is a reusable VN core plus a full placeholder run of that scene. Every asset
+A main menu where you pick a story:
+
+1. **Night Shift** — two coworkers, Maya and Dana, step outside on a night-shift break and share a cigarette.
+2. **Clip Tree (custom)** — import your own video clips in-game and branch them into a playable story.
+
+This repo is a reusable VN core plus a full placeholder run of Night Shift. Every asset
 (character silhouettes, backgrounds, ambient audio, smoke) is generated at runtime, so it
 runs before you have any art.
 
@@ -10,32 +14,58 @@ runs before you have any art.
 1. Unity Hub → **New project → 2D (Built-In Render Pipeline)**, Unity 2022.3 LTS or newer.
 2. Copy `Assets/VisualNovel/` from this repo into the new project's `Assets/`.
 3. **Window → TextMeshPro → Import TMP Essential Resources.**
-4. **Tools → Visual Novel → Build Demo Scene.**
-5. Press Play.
+4. **Tools → Visual Novel → Build All Scenes.**
+5. Press Play (the `MainMenu` scene opens after step 4).
 
-**Controls:** click / Space / Enter to advance (a press while text is typing finishes the line) ·
-1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · click on an ending card to replay.
+**Menu:** click a story or press its number · Esc quits (in a build).
 
-Step 4 compiles the story, builds and wires the whole scene, saves the prefabs and adds the
-scene to Build Settings. You can run it again at any time to rebuild the scene.
+**Night Shift controls:** click / Space / Enter to advance (a press while text is typing finishes the line) ·
+1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · Esc back to the menu ·
+click on an ending card to return to the menu.
+
+Step 4 compiles the story, builds `MainMenu`, `NightShift` and `ClipTree` scenes, saves the prefabs and
+puts the scenes in Build Settings (menu first). Run it again at any time to rebuild.
+**Rebuild Night Shift Scene Only** leaves the other two alone.
+
+## Clip Tree (custom scenario)
+
+1. **Import folder…** opens an in-game folder browser (type/paste a path, or click through folders;
+   in the Editor there's also a **System dialog…** button). It lists the video clips in the folder.
+2. **First import:** the first clip (by file name) becomes the **start**; every other clip becomes a
+   choice shown when the start clip ends.
+3. **Branch further:** click any clip in the tree to select it, then either import another folder
+   (its clips become choices under the selected clip) or click clips in the **Clip Pool** to add them
+   one at a time. Clips can be reused anywhere.
+4. Edit a choice's text in the sidebar. **Remove branch** deletes a clip and everything under it.
+5. **Play from start** (or **Play from here**). Each clip plays; when it ends, its branches appear as
+   choices (click or press 1–9). A clip with no branches is an ending. Space/click skips a clip, Esc goes back.
+
+The tree is drawn left-to-right from the start clip. It saves automatically to
+`Application.persistentDataPath/clip_tree.json` (it stores file paths; the videos aren't copied, so
+don't move them). Missing files show in red.
+
+**Formats:** Unity's VideoPlayer plays mp4 (H.264) and webm (VP8) on Windows and macOS; mov/avi/wmv
+depend on the OS. On Linux, use VP8 webm.
 
 ## Folder structure
 
 ```
 Assets/VisualNovel/
 ├─ Scripts/
+│  ├─ Anthology/  MainMenu.cs (self-building menu), SceneNav.cs
+│  ├─ ClipTree/   ClipTreeGame.cs (custom scenario), ClipTreeData.cs (tree + JSON), FolderBrowser.cs
 │  ├─ Core/       Affinity.cs (closeness), ClosenessCondition.cs, VNInput.cs (old + new Input System)
 │  ├─ Dialogue/   DialogueLine.cs (ScriptableObject), DialogueStory.cs, StageCommand.cs, DialogueRunner.cs
 │  ├─ Stage/      StageDirector.cs (scene manager), CharacterView.cs, ScreenFader.cs
 │  ├─ Ambient/    AmbientAudio.cs, SmokeEffect.cs, EmberGlow.cs
 │  ├─ Save/       SaveData.cs, SaveSystem.cs
-│  ├─ UI/         DialogueBoxUI.cs, TypewriterText.cs, ChoicePanel.cs, HudUI.cs
+│  ├─ UI/         DialogueBoxUI.cs, TypewriterText.cs, ChoicePanel.cs, HudUI.cs, RuntimeUI.cs
 │  ├─ Util/       PlaceholderArt.cs, ProceduralAudio.cs
 │  └─ Editor/     StoryScriptParser.cs, StoryCompiler.cs, DemoSceneBuilder.cs
 ├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
 │                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
-├─ Scenes/        → generated: NightShift.unity
+├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity
 ├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each · Backgrounds/ (drop real art here)
 └─ Audio/         (drop real loops/SFX here)
 ```
@@ -89,7 +119,7 @@ the Inspector, but a recompile overwrites lines that came from the script.
 ## Character art
 
 `Art/Characters/{maya|dana}_{expression}.png`: flat-vector busts, 612×980 at 2×, transparent background.
-**Build Demo Scene** imports them as sprites and assigns them automatically. For a scene you already built, use **Tools → Visual Novel → Apply Character Art**, then save the scene. Preview: `Tools/CharacterArt/preview.png`.
+**Build All Scenes** imports them as sprites and assigns them automatically. For a scene you already built, use **Tools → Visual Novel → Apply Character Art**, then save the scene. Preview: `Tools/CharacterArt/preview.png`.
 To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 
 ```bash
@@ -105,6 +135,11 @@ python3 Tools/CharacterArt/make_characters.py /tmp/svg && node Tools/CharacterAr
 - **Audio:** `AmbientAudio`: set the hum/traffic loops and add SFX ids. Tune the volume and muffling for each location under Profiles.
 - **Smoke:** untick `Configure In Code` on `SmokeEffect` to tune the ParticleSystem by hand, or assign your own material.
   If you use URP and the smoke shows pink, assign a URP particle material.
+
+## Adding another story to the anthology
+
+Make the scene, add it to Build Settings, then add an entry (title, blurb, scene name) to the
+**Scenarios** list on the `Main Menu` object in `MainMenu.unity`. The defaults live in `MainMenu.cs`.
 
 ## Notes
 
