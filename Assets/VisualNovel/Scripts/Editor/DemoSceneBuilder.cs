@@ -30,6 +30,7 @@ namespace NightShift.EditorTools
     {
         private const string Root = "Assets/VisualNovel";
         private const string StoryScript = Root + "/Story/NightShift.txt";
+        private const string StoryAssetPath = Root + "/Story/NightShift.asset";
         private const string ScenePath = Root + "/Scenes/NightShift.unity";
         private const string PrefabDir = Root + "/Prefabs";
         private const string MenuScenePath = Root + "/Scenes/MainMenu.unity";
@@ -173,7 +174,10 @@ namespace NightShift.EditorTools
             Set(director, "smoke", smoke);
             SetList(director, "characters", new Object[] { maya, dana });
 
+            story = AssetDatabase.LoadAssetAtPath<DialogueStory>(StoryAssetPath); // the live asset, not a stale copy
             Set(runner, "story", story);
+            if (new SerializedObject(runner).FindProperty("story").objectReferenceValue == null)
+                Debug.LogError($"[VN] Could not assign {StoryAssetPath} to the runner's Story field.");
             Set(runner, "director", director);
             Set(runner, "affinity", affinity);
             Set(runner, "dialogueBox", dialogueBox);

@@ -125,6 +125,9 @@ namespace NightShift.EditorTools
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+            // Refresh can reimport the asset and replace the object we were holding: hand back the live one,
+            // otherwise a scene that references the returned object saves an empty Story field.
+            story = AssetDatabase.LoadAssetAtPath<DialogueStory>(storyPath);
             Debug.Log($"[Story] Compiled {parsed.Lines.Count} lines -> {storyPath}", story);
             return story;
         }
