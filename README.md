@@ -38,8 +38,11 @@ puts the scenes in Build Settings (menu first). Run it again at any time to rebu
 3. **Branch further:** click any clip in the tree to select it, then either import another folder
    (its clips become choices under the selected clip) or click clips in the **Clip Pool** to add them
    one at a time. Clips can be reused anywhere.
-4. Edit a choice's text in the sidebar. **Remove branch** deletes a clip and everything under it.
-5. **Play from start** (or **Play from here**). Each clip plays; when it ends, its branches appear as
+4. **Dialogue:** type lines in the selected clip's **Dialogue** box. After the clip ends they show one
+   text box at a time (click/Space to advance), then its choices appear. One box per line;
+   `Name: text` shows a speaker name, anything else is narration.
+5. Edit a choice's text in the sidebar. **Remove branch** deletes a clip and everything under it.
+6. **Play from start** (or **Play from here**). Each clip plays; when it ends (and its dialogue is done), its branches appear as
    choices (click or press 1–9). A clip with no branches is an ending. Space/click skips a clip, Esc goes back.
 
 The tree is drawn left-to-right from the start clip. It saves automatically to

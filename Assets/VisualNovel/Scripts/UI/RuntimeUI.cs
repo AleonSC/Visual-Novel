@@ -120,7 +120,8 @@ namespace NightShift.UI
 
         public static TMP_Text LabelOf(Button button) => button.GetComponentInChildren<TMP_Text>(true);
 
-        public static TMP_InputField MakeInput(string name, Transform parent, string placeholder, float size = 26f)
+        public static TMP_InputField MakeInput(string name, Transform parent, string placeholder, float size = 26f,
+            bool multiline = false)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.SetActive(false); // wire everything before TMP_InputField.OnEnable runs
@@ -129,12 +130,13 @@ namespace NightShift.UI
             bg.color = new Color(0.02f, 0.02f, 0.03f, 0.95f);
 
             var area = MakeRect("Text Area", go.transform);
-            Stretch(area, 16f, 4f, 16f, 4f);
+            Stretch(area, 16f, multiline ? 10f : 4f, 16f, multiline ? 10f : 4f);
             area.gameObject.AddComponent<RectMask2D>();
 
-            var text = MakeText("Text", area, "", size);
+            var align = multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.MidlineLeft;
+            var text = MakeText("Text", area, "", size, align);
             Stretch(text.rectTransform);
-            var ph = MakeText("Placeholder", area, placeholder, size);
+            var ph = MakeText("Placeholder", area, placeholder, size, align);
             Stretch(ph.rectTransform);
             ph.color = new Color(1f, 1f, 1f, 0.3f);
             ph.fontStyle = FontStyles.Italic;
@@ -144,7 +146,7 @@ namespace NightShift.UI
             input.textViewport = area;
             input.textComponent = text;
             input.placeholder = ph;
-            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             go.SetActive(true);
             return input;
         }

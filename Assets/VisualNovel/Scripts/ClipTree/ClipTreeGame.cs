@@ -18,7 +18,7 @@ namespace NightShift.ClipTree
     /// </summary>
     public class ClipTreeGame : MonoBehaviour
     {
-        private enum Mode { Tree, Browsing, Playing, Choosing }
+        private enum Mode { Tree, Browsing, Playing, Dialogue, Choosing }
 
         private const float NodeW = 300f, NodeH = 96f, ColGap = 80f, RowGap = 22f, Pad = 40f, LineWidth = 3f;
         private static readonly Color LineColor = new Color(1f, 1f, 1f, 0.22f);
@@ -36,7 +36,7 @@ namespace NightShift.ClipTree
         private ScrollRect treeScroll;
         private RectTransform treeContent;
         private TMP_Text emptyHint, statusLabel, selectedTitle, selectedFile, labelCaption;
-        private TMP_InputField labelInput;
+        private TMP_InputField labelInput, dialogueInput;
         private Button playHereButton, removeButton;
         private RectTransform poolContent;
         private FolderBrowser browser;
@@ -55,6 +55,15 @@ namespace NightShift.ClipTree
         private RenderTexture videoTexture;
         private ClipNode playing;
         private readonly List<System.Action> choiceActions = new List<System.Action>();
+
+        // dialogue box (after a clip, before its choices)
+        private CanvasGroup dialogueBox;
+        private GameObject dialogueNameBox;
+        private TMP_Text dialogueName;
+        private TypewriterText dialogueTyper;
+        private CanvasGroup dialogueIndicator;
+        private List<string> dialogueLines = new List<string>();
+        private int dialogueIndex;
 
         // toast
         private TMP_Text toastLabel;
@@ -103,6 +112,16 @@ namespace NightShift.ClipTree
                 case Mode.Playing:
                     if (VNInput.BackKey) ShowTree();
                     else if (VNInput.AdvanceKey || (VNInput.PointerClicked && !VNInput.PointerOverInteractable())) Skip();
+                    break;
+                case Mode.Dialogue:
+                    dialogueIndicator.alpha = dialogueTyper.IsTyping ? 0f : 1f;
+                    if (VNInput.BackKey) ShowTree();
+                    else if (VNInput.AdvanceKey || (VNInput.PointerClicked && !VNInput.PointerOverInteractable()))
+                    {
+                        if (dialogueTyper.IsTyping) dialogueTyper.Complete();
+                        else if (++dialogueIndex < dialogueLines.Count) ShowDialogueLine();
+                        else ShowChoices();
+                    }
                     break;
                 case Mode.Choosing:
                     if (VNInput.BackKey) ShowTree();
@@ -257,6 +276,8 @@ namespace NightShift.ClipTree
             string file = node.FileExists ? Path.GetFileName(node.clip) : "<color=#FF8888>missing:</color> " + Path.GetFileName(node.clip);
             int kids = data.Children(node.id).Count;
             string ends = kids == 0 ? "  -  ending" : $"  -  {kids} choice{(kids == 1 ? "" : "s")}";
+            int lines = ParseLines(node.dialogue).Count;
+            if (lines > 0) ends += $"  -  {lines} line{(lines == 1 ? "" : "s")}";
             return $"<b>{tag}{(node.IsRoot ? "" : node.label)}</b>\n<size=75%><alpha=#99>{file}{ends}</size>";
         }
 
@@ -271,6 +292,8 @@ namespace NightShift.ClipTree
                 : "Choice text (what the player clicks):";
             labelInput.gameObject.SetActive(has && !node.IsRoot);
             labelInput.SetTextWithoutNotify(has ? node.label : "");
+            dialogueInput.interactable = has;
+            dialogueInput.SetTextWithoutNotify(has ? node.dialogue ?? "" : "");
             playHereButton.interactable = has;
             removeButton.interactable = has;
             RuntimeUI.LabelOf(removeButton).text = has && node.IsRoot ? "Clear tree" : "Remove branch";
@@ -298,6 +321,15 @@ namespace NightShift.ClipTree
             if (nodeLabels.TryGetValue(node.id, out var label) && label != null) label.text = NodeText(node);
             selectedTitle.text = node.label;
             labelInput.SetTextWithoutNotify(node.label);
+        }
+
+        private void SetDialogue(string text)
+        {
+            var node = data.Get(selectedId);
+            if (node == null) return;
+            node.dialogue = text.Trim();
+            Save();
+            if (nodeLabels.TryGetValue(node.id, out var label) && label != null) label.text = NodeText(node);
         }
 
         private void RemoveSelected()
@@ -445,13 +477,14 @@ namespace NightShift.ClipTree
             choiceActions.Clear();
             endLabel.gameObject.SetActive(false);
             skipButton.gameObject.SetActive(true);
+            HideDialogue();
             captionLabel.text = node.IsRoot ? "" : node.label;
             videoImage.enabled = false;
 
             if (!node.FileExists)
             {
                 Toast($"Missing file: {node.clip}");
-                ShowChoices();
+                AfterClip();
                 return;
             }
             player.Stop();
@@ -478,26 +511,93 @@ namespace NightShift.ClipTree
 
         private void OnClipEnded(VideoPlayer vp)
         {
-            if (mode == Mode.Playing) ShowChoices();
+            if (mode == Mode.Playing) AfterClip();
         }
 
         private void OnVideoError(VideoPlayer vp, string message)
         {
             if (mode != Mode.Playing || playing == null) return;
             Toast($"Couldn't play {Path.GetFileName(playing.clip)}: {message}");
-            ShowChoices();
+            AfterClip();
         }
 
         private void Skip()
         {
             if (player.isPlaying) player.Pause();
-            ShowChoices();
+            AfterClip();
+        }
+
+        // ---------- dialogue ----------
+
+        /// <summary>Non-empty, trimmed lines of a clip's dialogue text.</summary>
+        private static List<string> ParseLines(string dialogue)
+        {
+            var lines = new List<string>();
+            if (string.IsNullOrEmpty(dialogue)) return lines;
+            foreach (var raw in dialogue.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length > 0) lines.Add(line);
+            }
+            return lines;
+        }
+
+        /// <summary>"Maya: hey" -> ("Maya", "hey"). No short name before a colon -> narration.</summary>
+        private static void SplitSpeaker(string line, out string speaker, out string text)
+        {
+            int colon = line.IndexOf(':');
+            if (colon > 0 && colon <= 24 && colon + 1 < line.Length && char.IsWhiteSpace(line[colon + 1]))
+            {
+                speaker = line.Substring(0, colon).Trim();
+                text = line.Substring(colon + 1).Trim();
+                return;
+            }
+            speaker = null;
+            text = line;
+        }
+
+        /// <summary>After a clip ends (or is skipped): its dialogue, if any, then its choices.</summary>
+        private void AfterClip()
+        {
+            dialogueLines = ParseLines(playing.dialogue);
+            if (dialogueLines.Count == 0)
+            {
+                ShowChoices();
+                return;
+            }
+            SetMode(Mode.Dialogue);
+            skipButton.gameObject.SetActive(false);
+            dialogueIndex = 0;
+            ShowDialogueLine();
+        }
+
+        private void ShowDialogueLine()
+        {
+            SplitSpeaker(dialogueLines[dialogueIndex], out string speaker, out string text);
+            dialogueBox.alpha = 1f;
+            dialogueNameBox.SetActive(!string.IsNullOrEmpty(speaker));
+            dialogueName.text = speaker ?? "";
+            dialogueIndicator.alpha = 0f;
+            dialogueTyper.Play(text);
+        }
+
+        private void HideDialogue()
+        {
+            dialogueTyper.Clear();
+            dialogueBox.alpha = 0f;
+            RuntimeUI.Anchor(choiceBox, 0.26f, 0.08f, 0.74f, 0.58f);
         }
 
         private void ShowChoices()
         {
             SetMode(Mode.Choosing);
             skipButton.gameObject.SetActive(false);
+            // Keep the last line of dialogue on screen; choices sit above it.
+            if (dialogueBox.alpha > 0f)
+            {
+                dialogueIndicator.alpha = 0f;
+                RuntimeUI.Anchor(choiceBox, 0.26f, 0.32f, 0.74f, 0.82f);
+            }
             RuntimeUI.ClearChildren(choiceBox);
             choiceActions.Clear();
 
@@ -641,6 +741,14 @@ namespace NightShift.ClipTree
             labelInput.onEndEdit.AddListener(RenameSelected);
             RuntimeUI.Size(labelInput, preferredHeight: 52f);
 
+            var dialogueCaption = RuntimeUI.MakeText("Dialogue Caption", side.transform,
+                "Dialogue after this clip, before its choices.\n<alpha=#88>One box per line.  \"Name: text\" adds a speaker.", 19);
+            RuntimeUI.Size(dialogueCaption, preferredHeight: 50f);
+            dialogueInput = RuntimeUI.MakeInput("Dialogue", side.transform,
+                "Maya: You came back.\nDana: I always do.\nThe rain picks up.", 22f, true);
+            dialogueInput.onEndEdit.AddListener(SetDialogue);
+            RuntimeUI.Size(dialogueInput, preferredHeight: 150f);
+
             var actions = RuntimeUI.MakeRect("Actions", side.transform);
             var al = RuntimeUI.HorizontalLayout(actions, 0, 10f);
             al.childForceExpandWidth = true;
@@ -667,6 +775,41 @@ namespace NightShift.ClipTree
             RuntimeUI.Size(poolScroll, flexibleHeight: 1f);
             var tidy = RuntimeUI.MakeButton("Tidy Pool", side.transform, "Remove unused clips from pool", ClearPool, 20f);
             RuntimeUI.Size(tidy, preferredHeight: 44f);
+        }
+
+        private void BuildDialogueBox(Transform parent)
+        {
+            var box = RuntimeUI.MakeImage("Dialogue Box", parent, new Color(0.03f, 0.035f, 0.05f, 0.88f));
+            RuntimeUI.Anchor(box.rectTransform, 0.08f, 0.03f, 0.92f, 0.28f);
+            dialogueBox = box.gameObject.AddComponent<CanvasGroup>();
+            dialogueBox.alpha = 0f;
+            dialogueBox.blocksRaycasts = false;
+
+            var nameBox = RuntimeUI.MakeImage("Name Box", box.transform, new Color(0.09f, 0.09f, 0.12f, 0.96f));
+            var nrt = nameBox.rectTransform;
+            nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 1f);
+            nrt.pivot = new Vector2(0f, 0.5f);
+            nrt.sizeDelta = new Vector2(300f, 62f);
+            nrt.anchoredPosition = new Vector2(40f, 0f);
+            dialogueNameBox = nameBox.gameObject;
+            dialogueName = RuntimeUI.MakeText("Name", nameBox.transform, "", 32);
+            RuntimeUI.Stretch(dialogueName.rectTransform, 24f, 0f, 12f, 0f);
+            dialogueName.fontStyle = FontStyles.Bold;
+            dialogueName.color = new Color(1f, 0.78f, 0.6f);
+
+            var body = RuntimeUI.MakeText("Body", box.transform, "", 36, TextAlignmentOptions.TopLeft);
+            RuntimeUI.Stretch(body.rectTransform, 60f, 36f, 70f, 52f);
+            body.lineSpacing = 12f;
+            dialogueTyper = body.gameObject.AddComponent<TypewriterText>();
+
+            var indicator = RuntimeUI.MakeImage("Continue Indicator", box.transform, RuntimeUI.Accent);
+            var irt = indicator.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(1f, 0f);
+            irt.sizeDelta = new Vector2(16f, 16f);
+            irt.anchoredPosition = new Vector2(-40f, 34f);
+            irt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            dialogueIndicator = indicator.gameObject.AddComponent<CanvasGroup>();
+            dialogueIndicator.alpha = 0f;
         }
 
         private void BuildPlayScreen(Transform parent)
@@ -702,6 +845,8 @@ namespace NightShift.ClipTree
             RuntimeUI.Anchor(endLabel.rectTransform, 0f, 0.6f, 1f, 0.75f);
             endLabel.color = new Color(0.95f, 0.85f, 0.75f);
             endLabel.characterSpacing = 10f;
+
+            BuildDialogueBox(playScreen);
 
             choiceBox = RuntimeUI.MakeRect("Choices", playScreen);
             RuntimeUI.Anchor(choiceBox, 0.26f, 0.08f, 0.74f, 0.58f);

@@ -15,6 +15,8 @@ namespace NightShift.ClipTree
         public string clip;
         [Tooltip("Choice text the player clicks to play this clip.")]
         public string label;
+        [Tooltip("Shown after the clip ends, before its choices. One text box per line; \"Name: text\" adds a speaker.")]
+        [TextArea] public string dialogue;
 
         public bool IsRoot => parentId < 0;
         public bool FileExists => !string.IsNullOrEmpty(clip) && File.Exists(clip);
