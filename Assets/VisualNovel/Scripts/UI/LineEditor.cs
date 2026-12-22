@@ -60,7 +60,6 @@ namespace NightShift.UI
             RuntimeUI.Size(input, -1f, 220f, flexibleHeight: 1f);
             original = RuntimeUI.MakeText("Original", box.transform, "", 20, TextAlignmentOptions.TopLeft);
             original.color = RuntimeUI.Dim;
-            original.enableWordWrapping = true;
             RuntimeUI.Size(original, -1f, 70f);
 
             var row = RuntimeUI.MakeRect("Buttons", box.transform);
