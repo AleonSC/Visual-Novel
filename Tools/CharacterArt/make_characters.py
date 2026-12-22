@@ -732,7 +732,7 @@ VNECK = "M 240,440 C 244,506 274,574 306,602 C 338,574 368,506 372,440"
 def top(c, base, dark, light, trim):
     """Fitted V-neck top."""
     L = c["light"]
-    d = VNECK + " L 424,452 L 446,980 L 166,980 L 188,452 Z"
+    d = VNECK + " L 424,452 C 430,600 404,720 400,790 C 398,860 428,930 446,980 L 166,980 C 184,930 214,860 212,790 C 208,720 182,600 188,452 Z"
     b = []
     for s in (-1, 1):
         lit = s == L
@@ -955,8 +955,8 @@ def dana_outfit(c, tail, smoking):
 
 # ---------------------------------------------------------------- beach (bikini) outfit
 BODY = ("M 272,350 C 275,388 274,408 268,422 C 256,438 226,446 194,452 C 178,470 180,520 184,580 "
-        "C 190,660 200,730 208,790 C 212,850 198,920 190,980 L 422,980 C 414,920 400,850 404,790 "
-        "C 412,730 422,660 428,580 C 432,520 434,470 418,452 C 386,446 356,438 344,422 "
+        "C 190,640 220,710 226,766 C 232,830 196,910 150,980 L 462,980 C 416,910 380,830 386,766 "
+        "C 392,710 422,640 428,580 C 432,520 434,470 418,452 C 386,446 356,438 344,422 "
         "C 338,408 337,388 340,350 Z")
 SWIM = {"maya": ("#18181f", "#050508", "#4a4a5c", "#7c7c92"),     # base, dark, light, sheen
         "dana": ("#e05a4a", "#8e2a25", "#ff9580", "#ffd2c2")}
@@ -980,14 +980,16 @@ def beach_body(c):
         lit = s == L
         X = lambda v: f(CX + s * v)
         # flank in shadow, a lit plane down the front of the torso
-        b.append(path(f"M {X(122)},540 C {X(118)},640 {X(104)},740 {X(98)},800 C {X(106)},880 {X(116)},940 {X(118)},980",
+        b.append(path(f"M {X(122)},540 C {X(116)},640 {X(92)},720 {X(86)},790 C {X(100)},860 {X(134)},930 {X(154)},980",
                       stroke=sh, sw=34 if not lit else 18, op=.55 if not lit else .35, blur=14))
         b.append(path(f"M {X(64)},660 C {X(70)},740 {X(74)},800 {X(70)},880", stroke=hi, sw=20, op=.4 if lit else .16, blur=14))
         # ribcage edge under the bust and the soft line of the obliques
         b.append(path(f"M {X(14)},700 C {X(40)},716 {X(76)},712 {X(102)},690", stroke=sh, sw=12, op=.16, blur=8))
-        b.append(path(f"M {X(98)},760 C {X(86)},820 {X(70)},880 {X(52)},940", stroke=sh, sw=12, op=.14, blur=8))
+        b.append(path(f"M {X(84)},770 C {X(78)},830 {X(70)},880 {X(56)},940", stroke=sh, sw=12, op=.14, blur=8))
+        # soft light on the curve of the hip
+        b.append(path(f"M {X(92)},846 C {X(116)},900 {X(136)},944 {X(148)},980", stroke=hi, sw=16, op=.34 if lit else .14, blur=8))
         # hip bones just above the bikini line
-        b.append(path(f"M {X(84)},920 C {X(74)},940 {X(66)},956 {X(60)},972", stroke=sh, sw=9, op=.2, blur=4))
+        b.append(path(f"M {X(92)},916 C {X(80)},938 {X(70)},956 {X(62)},972", stroke=sh, sw=9, op=.2, blur=4))
     # centre line of the abdomen and the navel
     b.append(path("M 306,700 C 305,760 305,820 306,880", stroke=sh, sw=10, op=.14, blur=8))
     b.append(ell(306, 892, 5, 8, deep, .55, 2) + ell(306, 889, 3.4, 3.2, sh, .6, 1) + path("M 301,898 C 304,902 308,902 311,898", stroke=hi, sw=1.4, op=.6))
@@ -1034,11 +1036,11 @@ def bikini(c):
         o += path(band, stroke="#000", sw=6, op=.35, blur=2, extra='transform="translate(0 3)"') + path(band, stroke=base, sw=5) + path(band, stroke=sheen, sw=1.1, op=.5)
     o += f'<circle cx="306" cy="632" r="7" fill="none" stroke="#c9a456" stroke-width="3"/><circle cx="305" cy="630.5" r="7" fill="none" stroke="#fff1c4" stroke-width="1" opacity=".7"/>'
     # bikini bottom: just its waistband at the bottom of the frame, tied at the hips
-    bottom = "M 190,958 C 250,966 362,966 422,958 L 424,980 L 188,980 Z"
-    o += path(bottom, base) + clip("bot", bottom, path("M 190,962 C 250,970 362,970 422,962", stroke=sheen, sw=2, op=.5)
+    bottom = "M 164,954 C 250,970 362,970 448,954 L 462,980 L 150,980 Z"
+    o += path(bottom, base) + clip("bot", bottom, path("M 166,958 C 250,974 362,974 446,958", stroke=sheen, sw=2, op=.5)
                                     + '<rect width="612" height="980" fill="url(#side)" opacity=".6"/>')
     for s in (-1, 1):
-        o += path(f"M {CX+s*114},960 C {CX+s*120},950 {CX+s*128},950 {CX+s*126},962 C {CX+s*134},970 {CX+s*132},980 {CX+s*126},980",
+        o += path(f"M {CX+s*138},956 C {CX+s*144},946 {CX+s*152},946 {CX+s*150},958 C {CX+s*158},966 {CX+s*156},980 {CX+s*150},980",
                   stroke=base, sw=3.4) 
     if c["id"] == "maya":   # her silver chain stays on
         o += path("M 262,452 C 272,488 292,512 306,520 C 320,512 340,488 350,452", stroke="#7a5348", sw=1.6, op=.5, blur=1, extra='transform="translate(0 2.5)"')
@@ -1066,7 +1068,7 @@ def beach_outfit(c, tail, smoking):
             o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(176)},660 C {X(184)},710 {X(190)},750 {X(188)},790", stroke=c["light_skin"], sw=7, op=.5, blur=4))
             o += smoking_hand(c, c.get("nail", "#c98078"))
         else:   # arm hanging relaxed, hand out of frame
-            fa = forearm(s, [(172, 712), (172, 790), (164, 880), (154, 990)], 23, 19)
+            fa = forearm(s, [(172, 712), (176, 790), (176, 880), (174, 990)], 23, 19)
             o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(160)},730 C {X(162)},820 {X(160)},900 {X(156)},990", stroke=c["shade"], sw=12, op=.5, blur=4))
     return o
 
