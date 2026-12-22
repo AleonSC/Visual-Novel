@@ -18,7 +18,7 @@
 @ambient beach 0
 @show maya left neutral 0
 @show dana right soft 0
-@ember maya
+@light maya
 @bg beach 3
 NARRATOR: Saturday. Their first day off together since the schedule changed. The sun is low over the water, and the sand has finally stopped burning.
 NARRATOR: Maya stands at the edge of the towel with a cigarette between two fingers, watching the waves like they owe her money.
@@ -63,20 +63,17 @@ MAYA (thoughtful): No. No, it's not weird. I'm just surprised.
 
 
 // ---------------------------------------------------------------------
-// NODE 3  -  Maya obliges: a fresh one, lit for her
+// NODE 3  -  Maya obliges: Dana gets her own, and Maya lights it for her
 // ---------------------------------------------------------------------
 === b03_light
-NARRATOR: Maya looks at her for a long second. Then she stubs her own out in the sand, almost finished anyway, and fishes the pack out of her bag.
-@ember off
-MAYA (smirk): Fine. But you're getting a fresh one. I'm not handing you a stub like some kind of animal.
+NARRATOR: Maya looks at her for a long second. Then she fishes the pack out of her bag and shakes one loose.
+MAYA (smirk): Fine. Your own, though. I'm not sharing mine with an amateur.
+NARRATOR: Dana takes it. Maya leans in and cups her hand around the lighter so the breeze can't get it.
 @sfx lighter
 @wait 0.4
-@ember maya
-@puff maya
-NARRATOR: She lights it, takes the first drag to get it going, and turns it around in her fingers.
-@ember dana
-NARRATOR: Their fingers brush on the handoff. Neither of them mentions it.
-~ if closeness >= 2: Their fingers brush on the handoff. This time Dana doesn't pull away quite as fast.
+@light dana
+NARRATOR: Their hands stay close a second longer than the flame needs. Neither of them mentions it.
+~ if closeness >= 2: Their hands stay close a second longer than the flame needs. This time Dana doesn't pull away at all.
 MAYA (soft): Slow. Don't try to be cool about it.
 @puff dana
 DANA (laugh): Okay. Okay. That's still terrible.
@@ -107,14 +104,12 @@ DANA (soft): ...Okay. I'm watching.
 
 
 // ---------------------------------------------------------------------
-// NODE 5  -  Passing it back and forth as the sun goes down
+// NODE 5  -  Smoking side by side as the sun goes down
 // ---------------------------------------------------------------------
 === b05_share
-NARRATOR: Dana holds it out without being asked. Maya takes it.
-@ember maya
 @puff maya
-NARRATOR: They pass it back and forth after that, not really talking. The tide comes in a little closer each time.
-@ember dana
+NARRATOR: They smoke side by side after that, not really talking. Two little embers against the sunset. The tide comes in a little closer each time.
+@puff dana
 DANA (thoughtful): We should do this more. Not the smoking. Okay, maybe a little bit the smoking.
 MAYA (amused): The beach, you mean.
 DANA (soft): I mean the not-being-at-work-at-3-a.m. part.
@@ -128,12 +123,12 @@ if closeness >= 2 -> end_warm
 // ENDING A  -  low closeness
 // ---------------------------------------------------------------------
 === end_easy
-@ember maya
-NARRATOR: Dana hands it back for good and lies down on the towel, one arm over her eyes.
+@light dana off
+NARRATOR: Dana puts hers out half-finished and lies down on the towel, one arm over her eyes.
 MAYA (neutral): You did good. For a first-timer.
 DANA (laugh): Second-timer.
-@ember off
-NARRATOR: Maya buries the end in the sand, and they stay until the sky goes purple.
+@light maya off
+NARRATOR: Maya buries both ends in the sand, and they stay until the sky goes purple.
 @end Low Tide
 
 
@@ -144,7 +139,8 @@ NARRATOR: Maya buries the end in the sand, and they stay until the sky goes purp
 MAYA (soft): Same beach next week?
 DANA (amused): Only if you bring the good lighter.
 MAYA (smirk): That is the good lighter.
-@ember off
+@light maya off
+@light dana off
 NARRATOR: The sun slips under the water. Dana stays right where she is, close enough that their shoulders touch, and neither of them moves away.
 @end Same Beach Next Week
 
@@ -153,10 +149,10 @@ NARRATOR: The sun slips under the water. Dana stays right where she is, close en
 // ENDING C  -  high closeness
 // ---------------------------------------------------------------------
 === end_close
-NARRATOR: Maya doesn't say anything for a while. Then she takes the cigarette back, takes one last drag, and puts it out in the sand between them.
-@ember maya
+NARRATOR: Maya doesn't say anything for a while. Then she takes one last drag and puts hers out in the sand between them. Dana does the same.
 @puff maya
-@ember off
+@light maya off
+@light dana off
 MAYA (soft): For the record, I liked it too. The break. You.
 DANA (shy): ...For the record?
 MAYA (soft): For the record.

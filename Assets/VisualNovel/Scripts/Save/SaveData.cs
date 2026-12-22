@@ -20,6 +20,7 @@ namespace NightShift.Save
         public string ambient;
         public string emberHolder;
         public bool emberInLips;
+        public List<string> ownCigarettes = new List<string>(); // "maya" or "maya:lips"
         public List<CharacterSnapshot> characters = new List<CharacterSnapshot>();
     }
 

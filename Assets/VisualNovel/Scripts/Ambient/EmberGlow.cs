@@ -41,6 +41,20 @@ namespace NightShift.Ambient
 
         public string HolderId { get; private set; } = "";
 
+        /// <summary>A new cigarette with its own smoke, for a second person smoking at the same time.</summary>
+        public static EmberGlow Create(string name)
+        {
+            var go = new GameObject(name);
+            go.SetActive(false); // wire everything before Awake runs
+            go.transform.position = new Vector3(0f, 0f, -1f);
+            var smokeGo = new GameObject("Smoke", typeof(ParticleSystem));
+            smokeGo.transform.SetParent(go.transform, false);
+            var glow = go.AddComponent<EmberGlow>();
+            glow.smoke = smokeGo.AddComponent<SmokeEffect>();
+            go.SetActive(true);
+            return glow;
+        }
+
         private void Awake()
         {
             seed = Random.value * 100f;

@@ -43,6 +43,10 @@ namespace NightShift.Stage
         [SerializeField] private float ambientFade = 2f;
 
         private bool emberInLips;
+        private string poseHeldFor = "";   // receiver of a handoff, posed once the ember arrives
+        // Cigarettes characters light for themselves (@light), so two people can smoke at once.
+        private readonly Dictionary<string, EmberGlow> own = new Dictionary<string, EmberGlow>();
+        private readonly Dictionary<string, bool> ownInLips = new Dictionary<string, bool>();
 
         public string CurrentBackground { get; private set; } = "";
 
@@ -67,6 +71,8 @@ namespace NightShift.Stage
                 case StageCommandType.FadeOut:
                 case StageCommandType.Puff:
                     return true;
+                case StageCommandType.Light: // lighting up plays out; putting it out is instant
+                    return !ScreenIsBlack && cmd.value != "off" && !own.ContainsKey(cmd.target);
                 case StageCommandType.Ember: // putting it out, giving it to whoever already has it, or anything while the screen is black, is instant
                     return ember && !ScreenIsBlack && !string.IsNullOrEmpty(cmd.target) && cmd.target != "off" && ember.HolderId != cmd.target;
                 default:
@@ -117,6 +123,12 @@ namespace NightShift.Stage
                     return seconds > 0f ? WaitRoutine(seconds) : null;
                 }
 
+                case StageCommandType.Light:
+                {
+                    float seconds = LightOwn(cmd.target, cmd.value, ScreenIsBlack);
+                    return seconds > 0f ? WaitRoutine(seconds) : null;
+                }
+
                 case StageCommandType.Puff:
                     return PuffRoutine(cmd.target);
 
@@ -161,17 +173,16 @@ namespace NightShift.Stage
             emberInLips = inLips;
             bool off = string.IsNullOrEmpty(id) || id == "off";
             var c = off ? null : GetCharacterOrWarn(id);
-            var pose = inLips ? CigarettePose.Lips : CigarettePose.Hand;
             string previous = ember ? ember.HolderId : "";
             bool handoff = c != null && !string.IsNullOrEmpty(previous) && previous != id;
 
-            // Only whoever has the cigarette uses a smoking pose. On a handoff the receiver switches
+            // Only people with a cigarette use a smoking pose. On a handoff the receiver switches
             // once the ember reaches them, so the cigarette never shows in two places.
-            foreach (var ch in characters)
-                if (ch != null && ch != c) ch.SetCigarette(CigarettePose.None);
-            if (c != null && !handoff) c.SetCigarette(pose);
+            sharedHolder = c != null ? id : "";
+            poseHeldFor = handoff && ember ? id : "";
+            RefreshPoses();
 
-            if (!ember) { if (c != null) c.SetCigarette(pose); return 0f; }
+            if (!ember) return 0f;
             if (c == null) return ember.SetHolder("", null, 1f, true, instant);
 
             // Point it toward the middle of the stage (at the other person). Draw a stick only for
@@ -182,24 +193,83 @@ namespace NightShift.Stage
             float seconds = ember.SetHolder(id, c.CigaretteAnchor, facing, !c.HasSmokingArt, instant || samePerson);
             if (handoff)
             {
-                if (seconds > 0f) StartCoroutine(PoseAfter(c, pose, seconds));
-                else c.SetCigarette(pose);
+                if (seconds > 0f) StartCoroutine(PoseAfter(id, seconds));
+                else { poseHeldFor = ""; RefreshPoses(); }
             }
             return seconds;
         }
 
-        private static IEnumerator PoseAfter(CharacterView c, CigarettePose pose, float seconds)
+        private string sharedHolder = "";
+
+        private IEnumerator PoseAfter(string id, float seconds)
         {
             yield return new WaitForSeconds(seconds);
-            c.SetCigarette(pose);
+            if (poseHeldFor == id) poseHeldFor = "";
+            RefreshPoses();
+        }
+
+        /// <summary>Each character's sprite pose from the cigarettes they have (their own, or the shared one).</summary>
+        private void RefreshPoses()
+        {
+            foreach (var ch in characters)
+            {
+                if (ch == null) continue;
+                string id = ch.characterId;
+                var pose = CigarettePose.None;
+                if (own.ContainsKey(id)) pose = ownInLips.TryGetValue(id, out bool l) && l ? CigarettePose.Lips : CigarettePose.Hand;
+                else if (id == sharedHolder && id != poseHeldFor) pose = emberInLips ? CigarettePose.Lips : CigarettePose.Hand;
+                ch.SetCigarette(pose);
+            }
+        }
+
+        /// <summary>
+        /// A character lights (or puts out, mode "off") a cigarette of their own, separate from the shared one.
+        /// Returns how long the lighting takes.
+        /// </summary>
+        private float LightOwn(string id, string mode, bool instant)
+        {
+            var c = GetCharacterOrWarn(id);
+            if (c == null) return 0f;
+            if (mode == "off")
+            {
+                if (own.TryGetValue(id, out var lit)) { lit.SetHolder("", null, 1f, true, instant); spareGlows.Push(lit); }
+                own.Remove(id);
+                ownInLips.Remove(id);
+                RefreshPoses();
+                return 0f;
+            }
+            bool already = own.TryGetValue(id, out var glow);
+            if (!already)
+            {
+                glow = spareGlows.Count > 0 ? spareGlows.Pop() : EmberGlow.Create("Cigarette Ember (" + id + ")");
+                own[id] = glow;
+            }
+            ownInLips[id] = mode == "lips";
+            RefreshPoses(); // pose first: the anchor and the art depend on it
+            float facing = c.CurrentPosition == "right" ? -1f : 1f;
+            return glow.SetHolder(id, c.CigaretteAnchor, facing, !c.HasSmokingArt, instant || already);
+        }
+
+        private readonly Stack<EmberGlow> spareGlows = new Stack<EmberGlow>();
+
+        private void PutOutAllOwn()
+        {
+            foreach (var g in own.Values)
+            {
+                g.SetHolder("", null, 1f, true, true);
+                spareGlows.Push(g);
+            }
+            own.Clear();
+            ownInLips.Clear();
         }
 
         private IEnumerator PuffRoutine(string id)
         {
             var c = GetCharacterOrWarn(id);
             if (c == null) yield break;
-            bool holding = ember && ember.HolderId == id;
-            if (holding) ember.Inhale(1.4f);
+            var glow = own.TryGetValue(id, out var mine) ? mine : ember && ember.HolderId == id ? ember : null;
+            bool holding = glow != null;
+            if (holding) glow.Inhale(1.4f);
             yield return new WaitForSeconds(holding ? 1.5f : 0.2f);
             if (smoke && c.mouthAnchor)
             {
@@ -223,6 +293,8 @@ namespace NightShift.Stage
                 emberHolder = ember ? ember.HolderId : "",
                 emberInLips = emberInLips
             };
+            foreach (var kv in own)
+                s.ownCigarettes.Add(ownInLips.TryGetValue(kv.Key, out bool l) && l ? kv.Key + ":lips" : kv.Key);
             foreach (var c in characters)
                 if (c != null)
                     s.characters.Add(new CharacterSnapshot
@@ -240,6 +312,13 @@ namespace NightShift.Stage
             foreach (var cs in s.characters)
                 GetCharacter(cs.id)?.ApplyInstant(cs.visible, cs.position, cs.expression);
             SetEmberHolder(s.emberHolder, s.emberInLips, true);
+            PutOutAllOwn();
+            if (s.ownCigarettes != null)
+                foreach (var entry in s.ownCigarettes)
+                {
+                    var bits = entry.Split(':');
+                    LightOwn(bits[0], bits.Length > 1 ? bits[1] : "hand", true);
+                }
             fader.HideTitle();
             fader.SetInstant(0f);
         }
@@ -251,6 +330,7 @@ namespace NightShift.Stage
             fader.HideTitle();
             fader.SetInstant(1f);
             foreach (var c in characters) c?.ApplyInstant(false, "center", "neutral");
+            PutOutAllOwn();
             SetEmberHolder("off", false, true);
             if (ambient) ambient.SetProfile("silent", 0f);
             CurrentBackground = "";

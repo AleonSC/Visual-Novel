@@ -277,6 +277,12 @@ namespace NightShift.EditorTools
                         cmd.Value = a[1];
                     }
                     break;
+                case "light":
+                    if (!Need(1, "@light <who> [hand|lips|off]")) return null;
+                    cmd.Type = "Light"; cmd.Target = a[0]; cmd.Value = a.Length > 1 ? a[1] : "hand";
+                    if (cmd.Value != "hand" && cmd.Value != "lips" && cmd.Value != "off")
+                        error($"@light must be hand, lips or off (got '{cmd.Value}')");
+                    break;
                 case "puff":
                     if (!Need(1, "@puff <who>")) return null;
                     cmd.Type = "Puff"; cmd.Target = a[0];

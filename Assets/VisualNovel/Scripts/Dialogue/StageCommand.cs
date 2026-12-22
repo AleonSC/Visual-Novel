@@ -15,7 +15,8 @@ namespace NightShift.Dialogue
         Wait,           // duration = seconds
         FadeOut,        // fade to black
         FadeIn,         // fade from black
-        Closeness       // value = "+2" / "-1"
+        Closeness,      // value = "+2" / "-1"
+        Light           // target = character id lighting their own cigarette; value = "hand" / "lips" / "off"
     }
 
     /// <summary>A staging instruction that runs when a DialogueLine starts, before its text types out.</summary>
