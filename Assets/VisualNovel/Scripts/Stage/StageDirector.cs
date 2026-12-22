@@ -119,12 +119,26 @@ namespace NightShift.Stage
 
                 case StageCommandType.Ember:
                 {
+                    // Lighting the shared cigarette from nothing plays the pack-and-lighter sequence when there's art for it.
+                    bool lightingUp = ember && string.IsNullOrEmpty(ember.HolderId) && !string.IsNullOrEmpty(cmd.target) && cmd.target != "off";
+                    if (lightingUp && !ScreenIsBlack)
+                    {
+                        var who = GetCharacter(cmd.target);
+                        if (who != null && who.IsVisible && who.HasAction("pack") && who.HasAction("light"))
+                            return SharedLightUpRoutine(who, cmd.value == "lips");
+                    }
                     float seconds = SetEmberHolder(cmd.target, cmd.value == "lips", ScreenIsBlack);
                     return seconds > 0f ? WaitRoutine(seconds) : null;
                 }
 
                 case StageCommandType.Light:
                 {
+                    if (WillLightUp(cmd.target, cmd.value) && !ScreenIsBlack)
+                    {
+                        var who = GetCharacter(cmd.target);
+                        if (who != null && who.IsVisible && who.HasAction("pack") && who.HasAction("light"))
+                            return LightUpRoutine(who, cmd.value);
+                    }
                     float seconds = LightOwn(cmd.target, cmd.value, ScreenIsBlack);
                     return seconds > 0f ? WaitRoutine(seconds) : null;
                 }
@@ -201,6 +215,19 @@ namespace NightShift.Stage
 
         private string sharedHolder = "";
 
+        private IEnumerator SharedLightUpRoutine(CharacterView c, bool inLips)
+        {
+            c.SetAction("pack");
+            yield return new WaitForSeconds(1.0f);
+            c.SetAction("light");
+            yield return new WaitForSeconds(0.35f);
+            yield return new WaitForSeconds(SetEmberHolder(c.characterId, inLips, false)); // lighter flame, tip catches
+            yield return new WaitForSeconds(0.3f);
+            c.SetAction("");
+            SetEmberHolder(c.characterId, inLips, true); // ember jumps to the hand / lips pose
+            yield return new WaitForSeconds(0.35f);
+        }
+
         private IEnumerator PoseAfter(string id, float seconds)
         {
             yield return new WaitForSeconds(seconds);
@@ -252,6 +279,33 @@ namespace NightShift.Stage
 
         private readonly Stack<EmberGlow> spareGlows = new Stack<EmberGlow>();
 
+        private bool WillLightUp(string id, string mode) => mode != "off" && !own.ContainsKey(id ?? "");
+
+        /// <summary>
+        /// The full light-up: slide one out of the pack, put it in the lips and hold the lighter to it,
+        /// then (for "hand") take it out of the mouth.
+        /// </summary>
+        private IEnumerator LightUpRoutine(CharacterView c, string mode)
+        {
+            string id = c.characterId;
+            float facing = c.CurrentPosition == "right" ? -1f : 1f;
+            c.SetAction("pack");
+            yield return new WaitForSeconds(1.0f);
+
+            var glow = spareGlows.Count > 0 ? spareGlows.Pop() : EmberGlow.Create("Cigarette Ember (" + id + ")");
+            own[id] = glow;
+            ownInLips[id] = mode == "lips";
+            RefreshPoses();
+            c.SetAction("light");
+            yield return new WaitForSeconds(0.35f);
+            yield return new WaitForSeconds(glow.SetHolder(id, c.CigaretteAnchor, facing, false)); // lighter flame, tip catches
+            yield return new WaitForSeconds(0.3f);
+
+            c.SetAction("");
+            glow.SetHolder(id, c.CigaretteAnchor, facing, !c.HasSmokingArt, true);
+            yield return new WaitForSeconds(0.35f);
+        }
+
         private void PutOutAllOwn()
         {
             foreach (var g in own.Values)
@@ -269,8 +323,22 @@ namespace NightShift.Stage
             if (c == null) yield break;
             var glow = own.TryGetValue(id, out var mine) ? mine : ember && ember.HolderId == id ? ember : null;
             bool holding = glow != null;
+            // In the hand: bring it up to the mouth for the drag, then back down.
+            bool bringUp = holding && c.IsVisible && c.Cigarette == CigarettePose.Hand && c.HasAction("drag") && !ScreenIsBlack;
+            float facing = c.CurrentPosition == "right" ? -1f : 1f;
+            if (bringUp)
+            {
+                c.SetAction("drag");
+                glow.SetHolder(id, c.CigaretteAnchor, facing, false, true);
+                yield return new WaitForSeconds(0.3f);
+            }
             if (holding) glow.Inhale(1.4f);
             yield return new WaitForSeconds(holding ? 1.5f : 0.2f);
+            if (bringUp)
+            {
+                c.SetAction("");
+                glow.SetHolder(id, c.CigaretteAnchor, facing, !c.HasSmokingArt, true);
+            }
             if (smoke && c.mouthAnchor)
             {
                 // Exhale up and away from the other person.

@@ -351,6 +351,7 @@ namespace NightShift.EditorTools
                 e.FindPropertyRelative("tint").colorValue = sprite != null ? Color.white : tints[i].tint;
                 if (sprite != null) so.FindProperty("baseColor").colorValue = Color.white; // real art: no body tint
             }
+            AssignActionSprites(so, id);
             so.ApplyModifiedPropertiesWithoutUndo();
             return view;
         }
@@ -360,6 +361,16 @@ namespace NightShift.EditorTools
         /// Updates every CharacterView in the open scene with the sprites in Art/Characters,
         /// without rebuilding the scene.
         /// </summary>
+        /// <summary>The pack / lighter / drag sprites ({id}_act_pack.png etc.), if they exist.</summary>
+        private static void AssignActionSprites(SerializedObject so, string id)
+        {
+            foreach (var act in new[] { "pack", "light", "drag" })
+            {
+                var sprite = LoadCharacterSprite(id, "act_" + act);
+                if (sprite != null) so.FindProperty(act + "Sprite").objectReferenceValue = sprite;
+            }
+        }
+
         [MenuItem("Tools/Visual Novel/Apply Character Art")]
         public static void ApplyCharacterArt()
         {
@@ -393,6 +404,7 @@ namespace NightShift.EditorTools
                     any = true;
                     assigned++;
                 }
+                AssignActionSprites(so, view.characterId);
                 if (any)
                 {
                     so.FindProperty("baseColor").colorValue = Color.white;
