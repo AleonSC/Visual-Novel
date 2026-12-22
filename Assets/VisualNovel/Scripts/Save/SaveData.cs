@@ -19,6 +19,7 @@ namespace NightShift.Save
         public string background;
         public string ambient;
         public string emberHolder;
+        public bool emberInLips;
         public List<CharacterSnapshot> characters = new List<CharacterSnapshot>();
     }
 

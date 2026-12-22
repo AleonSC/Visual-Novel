@@ -29,7 +29,7 @@ Commands run **before** the dialogue line that follows them. Durations are optio
 | `@hide <who> [s]` | fade a character out | no |
 | `@expr <who> <expr>` | change expression (speaker lines do this automatically) | no |
 | `@ambient <profile> [s]` | crossfade ambience (`silent`, `breakroom`, `alley`) | no |
-| `@ember <who/off>` | give the cigarette to someone (it glides over) or put it out | no |
+| `@ember <who/off> [hand/lips]` | give the cigarette to someone (it glides over) or put it out; `lips` hangs it from their mouth (Maya has art for this) | no |
 | `@puff <who>` | ember flares, then that character exhales smoke | no |
 | `@sfx <id>` | one-shot sound (`lighter`, `phone`) | no |
 | `@wait <s>` | pause | yes |

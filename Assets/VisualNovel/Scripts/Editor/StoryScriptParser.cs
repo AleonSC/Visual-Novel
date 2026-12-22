@@ -269,8 +269,13 @@ namespace NightShift.EditorTools
                     cmd.Type = "Ambient"; cmd.Target = a[0]; OptDuration(1);
                     break;
                 case "ember":
-                    if (!Need(1, "@ember <who|off>")) return null;
+                    if (!Need(1, "@ember <who|off> [hand|lips]")) return null;
                     cmd.Type = "Ember"; cmd.Target = a[0];
+                    if (a.Length > 1)
+                    {
+                        if (a[1] != "hand" && a[1] != "lips") error($"@ember pose must be hand or lips (got '{a[1]}')");
+                        cmd.Value = a[1];
+                    }
                     break;
                 case "puff":
                     if (!Need(1, "@puff <who>")) return null;

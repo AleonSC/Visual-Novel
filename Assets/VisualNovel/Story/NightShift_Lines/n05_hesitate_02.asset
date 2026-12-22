@@ -17,7 +17,17 @@ MonoBehaviour:
   expression: "smirk"
   text: "You're staring."
   variants: []
-  commands: []
+  commands:
+  - type: 5
+    target: "maya"
+    value: "hand"
+    position: ""
+    duration: -1
+  - type: 8
+    target: ""
+    value: ""
+    position: ""
+    duration: 0.8
   next: {fileID: 11400000, guid: d8478add9e5e40685b19f017f141b55f, type: 2}
   choices: []
   routes: []

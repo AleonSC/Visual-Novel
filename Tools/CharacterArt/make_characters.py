@@ -6,12 +6,13 @@ Render to PNG with render.js. Canvas matches CharacterView: 612 x 980, bust anch
     python3 make_characters.py out_dir
     node render.js out_dir ../../Assets/VisualNovel/Art/Characters
 
-Every expression is drawn twice: {id}_{expression}.png in the relaxed pose, and
+Every expression is drawn per pose: {id}_{expression}.png relaxed,
+{id}_{expression}_lips.png with the cigarette hanging from the mouth (Maya only), and
 {id}_{expression}_smoke.png with one hand raised holding the cigarette. The game shows
 the second set only while that character has the cigarette (@ember in the story script).
 
 Anchors the game relies on: lit end of the cigarette at (508, 500), mirrored to (104, 500)
-for Dana; mouths around (306, 364).
+for Dana; (353, 400) when it hangs from the lips; mouths around (306, 364).
 """
 import math
 import os
@@ -560,33 +561,67 @@ def finger(c, pts, w0, w1, nail=None, op_line=.75, soft=False):
     return out
 
 
+def cigarette(x0, y0, x1, y1, filt=.3):
+    """Filter at (x0, y0), ash at (x1, y1). The glowing ember itself is drawn by the game."""
+    P = lambda t: f"{f(x0 + (x1 - x0) * t)},{f(y0 + (y1 - y0) * t)}"
+    seg = lambda a, b, col, w: f'<path d="M {P(a)} L {P(b)}" stroke="{col}" stroke-width="{w}"/>'
+    return (path(f"M {P(0)} L {P(1)}", stroke="#2a1a18", sw=8, op=.35, blur=1, extra='transform="translate(1 2.5)"')
+            + seg(0, 1, "#7d6a5e", 7.2) + seg(0, filt, "#8d5a2c", 7.2) + seg(.005, filt, "#c98d4e", 5.8)
+            + seg(filt, .95, "#f3ede4", 5.8) + seg(.93, 1, "#5c5654", 5.8)
+            + path(f"M {P(.04)} L {P(.9)}", stroke="#fff", sw=1.2, op=.45, extra='transform="translate(-.8 -1.2)"'))
+
+
+def fade_mask(mid, x1, y1, x2, y2):
+    """Mask that goes from hidden at (x1, y1) to solid at (x2, y2)."""
+    return (f'<linearGradient id="{mid}g" gradientUnits="userSpaceOnUse" x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}">'
+            f'<stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>'
+            f'<mask id="{mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}"><rect width="{W}" height="{H}" fill="url(#{mid}g)"/></mask>')
+
+
+def creases(pts, at, w, col):
+    """Small skin folds across a finger joint."""
+    s = spline(pts)
+    o = ""
+    for t in at:
+        i = min(len(s) - 2, max(1, int(t * (len(s) - 1))))
+        (x0, y0), (x, y), (x1, y1) = s[i - 1], s[i], s[i + 1]
+        m = math.hypot(x1 - x0, y1 - y0) or 1
+        nx, ny, ux, uy = -(y1 - y0) / m, (x1 - x0) / m, (x1 - x0) / m, (y1 - y0) / m
+        for k in (-1.3, 1.3):
+            a, b = x + ux * k, y + uy * k
+            o += path(f"M {f(a-nx*w*.55)},{f(b-ny*w*.55)} Q {f(a+ux*k)},{f(b+uy*k)} {f(a+nx*w*.55)},{f(b+ny*w*.55)}", stroke=col, sw=.8, op=.32)
+    return o
+
+
 def smoking_hand(c, nail):
     """Raised hand seen from the back, cigarette between index and middle finger.
     Drawn for the image-right side; mirrored for a character lit from the left."""
     m = dict(c, light=1)
     sk, sh, hi, deep = c["skin"], c["shade"], c["light_skin"], c["deep"]
     line = mix(sh, deep, .45)
-    palm = ("M 438,640 C 440,622 432,604 428,586 C 426,572 434,562 446,558 C 458,553 474,554 480,562 "
-            "C 486,574 484,592 479,608 C 477,620 477,630 478,640 Z")
-    o = finger(m, [(474, 612), (488, 594), (493, 576), (489, 560)], 8.4, 5.8)                 # thumb, behind
-    o += finger(m, [(437, 580), (429, 562), (430, 547), (438, 535)], 6.4, 4.9, nail)          # pinky
-    o += finger(m, [(447, 572), (442, 550), (445, 532), (454, 519)], 7.2, 5.3, nail)          # ring
-    o += finger(m, [(459, 568), (460, 543), (464, 522), (472, 503)], 7.6, 5.4, nail)          # middle
-    # cigarette: filter, paper, ash. The ember itself is drawn by the game.
-    o += path("M 452,541 L 508,500", stroke="#2a1a18", sw=8, op=.35, blur=1, extra='transform="translate(1 2.5)"')
-    o += path("M 452,541 L 468,529.3", stroke="#8d5a2c", sw=7.4) + path("M 452,541 L 468,529.3", stroke="#c98d4e", sw=5.8)
-    o += ('<path d="M 467,530 L 505,502.2" stroke="#a59a92" stroke-width="7.4"/><path d="M 467,530 L 505,502.2" stroke="#f3ede4" stroke-width="5.8"/>'
-          '<path d="M 503,503.7 L 509,499.3" stroke="#5c5654" stroke-width="5.8"/>')
-    o += path("M 467,528 L 502,502.4", stroke="#fff", sw=1.4, op=.8)
-    o += finger(m, [(472, 570), (481, 548), (485, 530), (485, 511)], 7.7, 5.4, nail)          # index, in front
-    b = [path("M 424,560 L 436,650 L 424,660 Z", sh, .7, 8), ell(466, 590, 11, 20, hi, .55, 8)]
-    for x0, y0, x1, y1 in ((438, 576, 448, 612), (448, 570, 454, 612), (460, 567, 461, 612), (472, 569, 468, 612)):
-        b.append(path(f"M {x0+4},{y0+8} L {x1+2},{y1}", stroke=sh, sw=3.4, op=.32, blur=2))   # tendons
-        b.append(ell(x0, y0 - 1, 5.5, 4, c["flush"], .26, 2))                                 # knuckles
-        b.append(path(f"M {x0-3},{y0-4} q 3,-2 6,0", stroke=line, sw=1, op=.45))
-    o += path(palm, stroke=line, sw=1.6, op=.75) + path(palm, sk) + clip("palm", palm, "".join(b))
-    for x0, y0 in ((438, 574), (448, 567), (460, 563), (472, 565)):   # soften knuckle joins
-        o += ell(x0, y0, 5.6, 5.6, sk, .85, 2)
+    thumb = [(464, 632), (477, 616), (486, 599), (488, 582), (482, 568)]
+    pinky = [(440, 594), (432, 573), (430, 558), (437, 545)]
+    ring = [(449, 592), (444, 562), (445, 541), (453, 524)]
+    middle = [(459, 590), (458, 556), (462, 530), (471, 505)]
+    index = [(469, 592), (474, 562), (481, 538), (483, 514)]
+    o = finger(m, thumb, 9.5, 5.8)
+    o += finger(m, pinky, 6.9, 4.5, nail) + creases(pinky, (.62,), 5, line)
+    o += finger(m, ring, 7.7, 5, nail) + creases(ring, (.6,), 5.6, line)
+    o += finger(m, middle, 8, 5.2, nail) + creases(middle, (.58,), 6, line)
+    o += cigarette(452, 541, 508, 500)
+    o += finger(m, index, 8, 5.1, nail) + creases(index, (.58,), 6, line)
+    # back of the hand: melts into the fingers at the top, so the knuckles read as one form
+    back = ("M 431,570 C 430,588 437,604 443,618 L 444,652 L 474,652 L 473,628 C 477,614 479,596 479,570 Z")
+    b = [path("M 426,566 C 428,596 436,616 442,652 L 424,652 Z", sh, .7, 4), ell(465, 604, 9, 17, hi, .6, 8),
+         path("M 440,634 C 452,642 466,642 476,632 L 476,656 L 440,656 Z", sh, .5, 4)]
+    for x0, x1 in ((443, 450), (452, 455), (461, 461), (470, 466)):
+        b.append(path(f"M {x0+4},588 L {x1+2},616", stroke=sh, sw=2.6, op=.3, blur=2))
+        b.append(ell(x0 - 1, 580, 4.6, 5, hi, .5, 2))
+        b.append(ell(x0 + 1, 588, 5, 4, c["flush"], .1, 4))
+    o += (fade_mask("hf", 0, 570, 0, 590) + f'<g mask="url(#hf)">' + path(back, sk) + clip("palm", back, "".join(b))
+          + path("M 431,570 C 430,588 437,604 443,618 L 444,652", stroke=line, sw=1.2, op=.75)
+          + path("M 474,652 L 473,632", stroke=line, sw=1.2, op=.75)
+          + path("M 479,578 C 479,592 477,606 472,620", stroke=line, sw=1.2, op=.5) + "</g>")
     if c["light"] < 0:
         o = f'<g transform="translate({W} 0) scale(-1 1)">{o}</g>'
     return o
@@ -717,7 +752,7 @@ def maya_outfit(c, smoking):
             fo = folds(r, [(f"M {X(140)},676 C {X(156)},690 {X(174)},690 {X(192)},672", 7, .7), (f"M {X(146)},712 C {X(162)},728 {X(184)},726 {X(206)},706", 8, .8),
                            (f"M {X(150)},744 C {X(168)},754 {X(188)},752 {X(208)},738", 7, .6)], dark, light)
             fo += path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
-            cf = cuff_shape(s, (161, 656), (154, 626), 25)
+            cf = cuff_shape(s, (161, 660), (154, 632), 22)
         else:   # hand in the jacket pocket
             fa = forearm(s, [(172, 694), (172, 738), (160, 810), (138, 890), (132, 915)], 27, 21)
             fo = folds(r, [(f"M {X(146)},752 C {X(162)},764 {X(180)},762 {X(200)},748", 8, .75), (f"M {X(140)},790 C {X(156)},806 {X(172)},804 {X(190)},790", 7, .6),
@@ -818,24 +853,34 @@ def dana_outfit(c, tail, smoking):
             o += smoking_hand(c, "#c98078")
             fo = kn + path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
             fo += folds(r, [(f"M {X(140)},682 C {X(156)},696 {X(174)},696 {X(194)},680", 7, .5), (f"M {X(148)},724 C {X(166)},738 {X(186)},736 {X(206)},718", 8, .6)], dark, light)
-            a, b = (163, 664), (154, 626)
+            a, b = (163, 668), (154, 632)
         else:
+            sk, line2 = c["skin"], mix(c["shade"], c["deep"], .45)
+            Q = lambda v: CX + s * v
             for k in range(4):   # fingers wrapped around the cup
-                y = 800 + k * 16
-                o += finger(c, [(CX + s * 60, y + 8), (CX + s * 38, y + 1), (CX + s * (12 + (k == 3) * 6 + (k == 0) * 2), y + 3)], 8.4, 6.8, "#c98078")
-            o += finger(c, [(CX + s * 62, 812), (CX + s * 48, 792), (CX + s * 27, 780)], 9.4, 7, "#c98078")
+                y = 802 + k * 14.5
+                pts = [(Q(66), y + 7), (Q(46), y + 1), (Q(30), y), (Q((13, 11, 12, 18)[k]), y + 3)]
+                w = (7.9, 8.1, 7.8, 6.9)[k]
+                o += finger(c, pts, w, w - 1.5, "#c98078") + creases(pts, (.55,), 6, line2)
+            o += finger(c, [(Q(68), 816), (Q(52), 797), (Q(40), 787), (Q(26), 781)], 9.6, 6.6, "#c98078")
+            # back of the hand joins fingers and wrist
+            bk = f"M {X(40)},803 C {X(54)},796 {X(66)},800 {X(80)},812 L {X(84)},852 C {X(70)},862 {X(54)},860 {X(40)},855 Z"
+            sd = (ell(Q(60), 812, 14, 9, c["light_skin"], .5, 4) + path(f"M {X(36)},862 C {X(56)},862 {X(72)},862 {X(86)},848", stroke=c["shade"], sw=14, op=.65, blur=4)
+                  + "".join(ell(Q(49), 810 + k * 14, 4.6, 4.2, c["light_skin"], .4, 2) for k in range(4)))
+            o += (fade_mask(f"cm{s+1}", Q(42), 0, Q(56), 0) + f'<g mask="url(#cm{s+1})">' + path(bk, sk) + clip(f"cb{s+1}", bk, sd)
+                  + path(f"M {X(84)},852 C {X(70)},862 {X(54)},860 {X(40)},855", stroke=line2, sw=1.3, op=.75) + "</g>")
             fa = forearm(s, [(171, 706), (164, 748), (118, 796), (58, 830)], 29, 25)
             o += clip(f"fas{s+1}", (left if s < 0 else right), path(fa, "#000", .5, 8, extra='transform="translate(0 9)"'))
             fo = kn + path(f"M {X(190)},790 C {X(150)},818 {X(100)},846 {X(50)},862", stroke=dark, sw=18, op=.6, blur=4)
             fo += folds(r, [(f"M {X(168)},716 C {X(158)},738 {X(160)},760 {X(172)},784", 8, .6), (f"M {X(122)},770 C {X(120)},790 {X(126)},806 {X(138)},822", 7, .45)], dark, light)
             a, b = (88, 816), (56, 831)
         o += path(fa, base) + shade_garment(f"fa{s+1}", fa, c, fo) + path(fa, stroke=line, sw=1.3, op=.7)
-        cf = cuff_shape(s, a, b, 25 if raised else 28)
+        cf = cuff_shape(s, a, b, 21 if raised else 28)
         o += path(cf, mix(base, dark, .14), stroke=line, sw=1.4)
         # ribbing runs along the sleeve
         dx, dy = b[0] - a[0], b[1] - a[1]
         m = math.hypot(dx, dy)
-        w = 22 if raised else 25
+        w = 18 if raised else 25
         for k in range(-5, 6):
             ox, oy = -dy / m * w * k / 5, dx / m * w * k / 5
             o += path(f"M {X(a[0]+ox)},{f(a[1]+oy)} L {X(b[0]+ox)},{f(b[1]+oy)}", stroke=dark, sw=1.8, op=.55)
@@ -867,7 +912,9 @@ def defs(c):
 </filter></defs>'''
 
 
-def character_svg(c, expr, smoking=False):
+def character_svg(c, expr, pose=""):
+    """pose: "" relaxed, "smoke" cigarette in the raised hand, "lips" cigarette hanging from the mouth."""
+    smoking = pose == "smoke"
     p = EXPR[expr]
     finger.k = 0
     maya = c["id"] == "maya"
@@ -875,6 +922,14 @@ def character_svg(c, expr, smoking=False):
     outfit = maya_outfit(c, smoking) if maya else dana_outfit(c, tail, smoking)
     turn = f'transform="rotate({p["tilt"]} 306 400)"'
     ear_ring = ""
+    lips = ""
+    if pose == "lips":
+        L, q = c["light"], p["mouth"]
+        y0 = 365.5 + (q["open"] * .8 if q["open"] else 0)      # rests on the lower lip
+        x0 = CX + L * min(9, q["w"] * .5)
+        lips = ell(x0 + L * 13, y0 + 15, 14, 4, c["deep"], .3, 2, rot=L * 41)
+        lips += cigarette(x0, y0, CX + L * 47, 400, .32)
+        lips += path(f"M {f(x0-5)},{f(y0-1.4)} Q {f(x0)},{f(y0-4)} {f(x0+5)},{f(y0-1.4)} Q {f(x0)},{f(y0+.4)} {f(x0-5)},{f(y0-1.4)} Z", mix(c["lip"], c["lip_dark"], .4))
     col, edge = ("#2f3622", "#1a1e12") if maya else ("#a8977c", "#6f5c46")
     collar_back = path("M 254,412 C 276,400 336,400 358,412 L 376,452 L 236,452 Z" if maya
                        else "M 246,432 C 262,412 350,412 366,432 L 376,452 L 236,452 Z", col, stroke=edge, sw=1.4)
@@ -892,7 +947,7 @@ def character_svg(c, expr, smoking=False):
 {collar_back}
 {neck(c, VNECK)}
 {outfit}
-<g {turn}>{ears(c) if maya else ""}{face(p, c, fringe)}{ear_top}{front}{ear_ring}</g>
+<g {turn}>{ears(c) if maya else ""}{face(p, c, fringe)}{ear_top}{front}{ear_ring}{lips}</g>
 </g></svg>'''
 
 
@@ -901,11 +956,11 @@ def main():
     os.makedirs(out, exist_ok=True)
     for c in (MAYA, DANA):
         for e in EXPR:
-            for smoking in (False, True):
-                name = f'{c["id"]}_{e}{"_smoke" if smoking else ""}.svg'
+            for pose in ("", "smoke", "lips") if c["id"] == "maya" else ("", "smoke"):
+                name = f'{c["id"]}_{e}{"_" + pose if pose else ""}.svg'
                 with open(os.path.join(out, name), "w") as fh:
-                    fh.write(character_svg(c, e, smoking))
-    print(f"wrote {4 * len(EXPR)} svgs to {out}")
+                    fh.write(character_svg(c, e, pose))
+    print(f"wrote {len(os.listdir(out))} svgs to {out}")
 
 
 if __name__ == "__main__":

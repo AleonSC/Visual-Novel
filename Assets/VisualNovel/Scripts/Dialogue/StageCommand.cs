@@ -9,7 +9,7 @@ namespace NightShift.Dialogue
         HideCharacter,  // target = character id
         Expression,     // target = character id, value = expression
         Ambient,        // target = ambient profile id
-        Ember,          // target = character id holding the cigarette, or "off"
+        Ember,          // target = character id holding the cigarette, or "off"; value = "lips" to hang it from the mouth
         Puff,           // target = character id who takes a drag / exhales
         Sfx,            // target = sfx id
         Wait,           // duration = seconds

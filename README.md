@@ -91,7 +91,7 @@ Assets/VisualNovel/
 │  ├─ Util/       PlaceholderArt.cs, ProceduralAudio.cs
 │  └─ Editor/     StoryScriptParser.cs, StoryCompiler.cs, DemoSceneBuilder.cs
 ├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
-│                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
+│                 NightShift.asset + NightShift_Lines/ (82 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
 ├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity, CharacterCreator.unity
 ├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each, relaxed + smoking · Backgrounds/ (drop real art here)
@@ -148,6 +148,7 @@ the Inspector, but a recompile overwrites lines that came from the script.
 
 `Art/Characters/{maya|dana}_{expression}.png`: detailed painted-style busts (strand hair, modelled skin, textured clothes), 612×980 at 2×, transparent background.
 The `_smoke` versions (cigarette in hand) show only while that character has the cigarette: `@ember maya`, `@ember dana`, `@ember off`.
+The `_lips` versions (Maya only) hang it from her mouth: `@ember maya lips`.
 **Build All Scenes** imports them as sprites and assigns them automatically. For a scene you already built, use **Tools → Visual Novel → Apply Character Art**, then save the scene. Preview: `Tools/CharacterArt/preview.png`.
 To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 

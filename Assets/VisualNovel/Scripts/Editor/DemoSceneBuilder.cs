@@ -273,6 +273,7 @@ namespace NightShift.EditorTools
                 var sprite = LoadCharacterSprite(id, tints[i].name);
                 e.FindPropertyRelative("sprite").objectReferenceValue = sprite;
                 e.FindPropertyRelative("smokingSprite").objectReferenceValue = LoadCharacterSprite(id, tints[i].name + "_smoke");
+                e.FindPropertyRelative("lipsSprite").objectReferenceValue = LoadCharacterSprite(id, tints[i].name + "_lips");
                 e.FindPropertyRelative("tint").colorValue = sprite != null ? Color.white : tints[i].tint;
                 if (sprite != null) so.FindProperty("baseColor").colorValue = Color.white; // real art: no body tint
             }
@@ -307,6 +308,8 @@ namespace NightShift.EditorTools
                     string expression = e.FindPropertyRelative("name").stringValue;
                     var smoking = LoadCharacterSprite(view.characterId, expression + "_smoke");
                     if (smoking != null) e.FindPropertyRelative("smokingSprite").objectReferenceValue = smoking;
+                    var lips = LoadCharacterSprite(view.characterId, expression + "_lips");
+                    if (lips != null) e.FindPropertyRelative("lipsSprite").objectReferenceValue = lips;
                     var sprite = LoadCharacterSprite(view.characterId, expression);
                     if (sprite == null) continue;
                     e.FindPropertyRelative("sprite").objectReferenceValue = sprite;

@@ -42,6 +42,8 @@ namespace NightShift.Stage
         [SerializeField] private float characterFade = 0.6f;
         [SerializeField] private float ambientFade = 2f;
 
+        private bool emberInLips;
+
         public string CurrentBackground { get; private set; } = "";
         public ScreenFader Fader => fader;
 
@@ -91,7 +93,7 @@ namespace NightShift.Stage
                     return null;
 
                 case StageCommandType.Ember:
-                    SetEmberHolder(cmd.target, false);
+                    SetEmberHolder(cmd.target, cmd.value == "lips", false);
                     return null;
 
                 case StageCommandType.Puff:
@@ -130,15 +132,17 @@ namespace NightShift.Stage
 
         // ---------- cigarette ----------
 
-        private void SetEmberHolder(string id, bool instant)
+        private void SetEmberHolder(string id, bool inLips, bool instant)
         {
-            // Only whoever has the cigarette uses the smoking pose.
+            // Only whoever has the cigarette uses a smoking pose.
+            emberInLips = inLips;
+            var pose = inLips ? CigarettePose.Lips : CigarettePose.Hand;
             foreach (var ch in characters)
-                if (ch != null) ch.SetSmoking(ch.characterId == id);
+                if (ch != null) ch.SetCigarette(ch.characterId == id ? pose : CigarettePose.None);
             if (!ember) return;
             if (string.IsNullOrEmpty(id) || id == "off") { ember.SetHolder("", null, instant); return; }
             var c = GetCharacterOrWarn(id);
-            ember.SetHolder(id, c != null ? c.handAnchor : null, instant);
+            ember.SetHolder(id, c != null ? c.CigaretteAnchor : null, instant);
         }
 
         private IEnumerator PuffRoutine(string id)
@@ -166,7 +170,8 @@ namespace NightShift.Stage
             {
                 background = CurrentBackground,
                 ambient = ambient ? ambient.CurrentProfile : "",
-                emberHolder = ember ? ember.HolderId : ""
+                emberHolder = ember ? ember.HolderId : "",
+                emberInLips = emberInLips
             };
             foreach (var c in characters)
                 if (c != null)
@@ -184,7 +189,7 @@ namespace NightShift.Stage
             if (ambient && !string.IsNullOrEmpty(s.ambient)) ambient.SetProfile(s.ambient, 0.5f);
             foreach (var cs in s.characters)
                 GetCharacter(cs.id)?.ApplyInstant(cs.visible, cs.position, cs.expression);
-            SetEmberHolder(s.emberHolder, true);
+            SetEmberHolder(s.emberHolder, s.emberInLips, true);
             fader.HideTitle();
             fader.SetInstant(0f);
         }
@@ -196,7 +201,7 @@ namespace NightShift.Stage
             fader.HideTitle();
             fader.SetInstant(1f);
             foreach (var c in characters) c?.ApplyInstant(false, "center", "neutral");
-            SetEmberHolder("off", true);
+            SetEmberHolder("off", false, true);
             if (ambient) ambient.SetProfile("silent", 0f);
             CurrentBackground = "";
         }
