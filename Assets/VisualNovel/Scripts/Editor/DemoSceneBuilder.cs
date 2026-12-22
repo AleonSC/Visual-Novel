@@ -205,6 +205,9 @@ namespace NightShift.EditorTools
         // Pieces
         // =================================================================
 
+        /// <summary>Lit end of the cigarette in the *_smoke sprites, from the bottom-centre.</summary>
+        private static readonly Vector2 CigaretteTip = new Vector2(202f, 480f);
+
         private static CharacterView CreateCharacter(Transform parent, string id, string display,
             Color nameColor, Color body, PlaceholderArt.HairStyle hair)
         {
@@ -227,7 +230,7 @@ namespace NightShift.EditorTools
             var hand = CreateRect("HandAnchor", go.transform);
             hand.anchorMin = hand.anchorMax = new Vector2(0.5f, 0f);
             hand.sizeDelta = new Vector2(10f, 10f);
-            hand.anchoredPosition = new Vector2(160f, 480f); // fingertips of the raised hand in the sprite art
+            hand.anchoredPosition = CigaretteTip;
             var mouth = CreateRect("MouthAnchor", go.transform);
             mouth.anchorMin = mouth.anchorMax = new Vector2(0.5f, 0f);
             mouth.sizeDelta = new Vector2(10f, 10f);
@@ -269,6 +272,7 @@ namespace NightShift.EditorTools
                 e.FindPropertyRelative("name").stringValue = tints[i].name;
                 var sprite = LoadCharacterSprite(id, tints[i].name);
                 e.FindPropertyRelative("sprite").objectReferenceValue = sprite;
+                e.FindPropertyRelative("smokingSprite").objectReferenceValue = LoadCharacterSprite(id, tints[i].name + "_smoke");
                 e.FindPropertyRelative("tint").colorValue = sprite != null ? Color.white : tints[i].tint;
                 if (sprite != null) so.FindProperty("baseColor").colorValue = Color.white; // real art: no body tint
             }
@@ -300,7 +304,10 @@ namespace NightShift.EditorTools
                 for (int i = 0; i < list.arraySize; i++)
                 {
                     var e = list.GetArrayElementAtIndex(i);
-                    var sprite = LoadCharacterSprite(view.characterId, e.FindPropertyRelative("name").stringValue);
+                    string expression = e.FindPropertyRelative("name").stringValue;
+                    var smoking = LoadCharacterSprite(view.characterId, expression + "_smoke");
+                    if (smoking != null) e.FindPropertyRelative("smokingSprite").objectReferenceValue = smoking;
+                    var sprite = LoadCharacterSprite(view.characterId, expression);
                     if (sprite == null) continue;
                     e.FindPropertyRelative("sprite").objectReferenceValue = sprite;
                     e.FindPropertyRelative("tint").colorValue = Color.white;
@@ -312,7 +319,7 @@ namespace NightShift.EditorTools
                     so.FindProperty("baseColor").colorValue = Color.white;
                     if (view.handAnchor)
                     {
-                        view.handAnchor.anchoredPosition = new Vector2(160f, 480f);
+                        view.handAnchor.anchoredPosition = CigaretteTip;
                         EditorUtility.SetDirty(view.handAnchor);
                     }
                     if (view.mouthAnchor)

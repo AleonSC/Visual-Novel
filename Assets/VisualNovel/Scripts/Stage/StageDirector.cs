@@ -132,6 +132,9 @@ namespace NightShift.Stage
 
         private void SetEmberHolder(string id, bool instant)
         {
+            // Only whoever has the cigarette uses the smoking pose.
+            foreach (var ch in characters)
+                if (ch != null) ch.SetSmoking(ch.characterId == id);
             if (!ember) return;
             if (string.IsNullOrEmpty(id) || id == "off") { ember.SetHolder("", null, instant); return; }
             var c = GetCharacterOrWarn(id);

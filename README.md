@@ -94,7 +94,7 @@ Assets/VisualNovel/
 │                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
 ├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity, CharacterCreator.unity
-├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each · Backgrounds/ (drop real art here)
+├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each, relaxed + smoking · Backgrounds/ (drop real art here)
 └─ Audio/         (drop real loops/SFX here)
 ```
 
@@ -147,6 +147,7 @@ the Inspector, but a recompile overwrites lines that came from the script.
 ## Character art
 
 `Art/Characters/{maya|dana}_{expression}.png`: detailed painted-style busts (strand hair, modelled skin, textured clothes), 612×980 at 2×, transparent background.
+The `_smoke` versions (cigarette in hand) show only while that character has the cigarette: `@ember maya`, `@ember dana`, `@ember off`.
 **Build All Scenes** imports them as sprites and assigns them automatically. For a scene you already built, use **Tools → Visual Novel → Apply Character Art**, then save the scene. Preview: `Tools/CharacterArt/preview.png`.
 To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 
@@ -156,7 +157,7 @@ python3 Tools/CharacterArt/make_characters.py /tmp/svg && node Tools/CharacterAr
 
 ## Replacing the placeholders
 
-- **Characters:** on each `CharacterView`, set a `sprite` on each expression entry
+- **Characters:** on each `CharacterView`, set a `sprite` (and optionally a `smokingSprite`) on each expression entry
   (neutral, tired, smirk, amused, soft, shy, laugh, curious, thoughtful, surprised), then move the Hand/Mouth anchors to fit the art.
   If an expression has no sprite, the placeholder silhouette and its label are used.
 - **Backgrounds:** `StageDirector → Backgrounds`: set a sprite on `breakroom` and `alley`, or add new ids.

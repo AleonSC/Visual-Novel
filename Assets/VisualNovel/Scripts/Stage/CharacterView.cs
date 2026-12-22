@@ -14,6 +14,8 @@ namespace NightShift.Stage
         public string name = "neutral";
         [Tooltip("Leave empty to use the placeholder silhouette.")]
         public Sprite sprite;
+        [Tooltip("Shown instead while this character holds the cigarette. Leave empty to keep the normal sprite.")]
+        public Sprite smokingSprite;
         public Color tint = Color.white;
     }
 
@@ -53,6 +55,7 @@ namespace NightShift.Stage
         public bool IsVisible { get; private set; }
         public string CurrentExpression { get; private set; } = "neutral";
         public string CurrentPosition { get; private set; } = "center";
+        public bool IsSmoking { get; private set; }
 
         private void Awake()
         {
@@ -91,6 +94,14 @@ namespace NightShift.Stage
             if (IsVisible && isActiveAndEnabled) StartCoroutine(Bob());
         }
 
+        /// <summary>Switches between the relaxed pose and the one holding the cigarette.</summary>
+        public void SetSmoking(bool smoking)
+        {
+            if (IsSmoking == smoking) return;
+            IsSmoking = smoking;
+            ApplyExpression(CurrentExpression);
+        }
+
         public void SetHighlighted(bool speaking) => targetBrightness = speaking ? 1f : dimmedBrightness;
 
         /// <summary>Restore without animation (used by Load).</summary>
@@ -121,10 +132,11 @@ namespace NightShift.Stage
         {
             CurrentExpression = expression;
             var entry = expressions.Find(e => e.name == expression) ?? expressions.Find(e => e.name == "neutral");
-            image.sprite = entry != null && entry.sprite != null ? entry.sprite : PlaceholderArt.Silhouette(placeholderHair);
+            var art = entry == null ? null : IsSmoking && entry.smokingSprite != null ? entry.smokingSprite : entry.sprite;
+            image.sprite = art != null ? art : PlaceholderArt.Silhouette(placeholderHair);
             image.preserveAspect = true;
             expressionTint = entry != null ? entry.tint : Color.white;
-            bool placeholder = entry == null || entry.sprite == null;
+            bool placeholder = art == null;
             if (placeholderLabel)
             {
                 placeholderLabel.gameObject.SetActive(placeholder);
