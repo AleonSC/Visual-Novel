@@ -115,6 +115,44 @@ namespace NightShift.Util
             return Cache["soft_" + size + "_" + hardness];
         }
 
+        /// <summary>
+        /// A cigarette lying along +X: tan filter at the pivot end (held in the fingers), white paper,
+        /// and a short grey ash end where the ember sits. <paramref name="worldLength"/> sets its size.
+        /// </summary>
+        public static Sprite CigaretteStick(float worldLength = 0.62f)
+        {
+            const int w = 192, h = 22;
+            string key = "cigarette_" + worldLength;
+            if (TryGetCached(key, out var cached)) return cached;
+            var filter = new Color(0.86f, 0.6f, 0.36f);
+            var paper = new Color(0.96f, 0.95f, 0.92f);
+            var ash = new Color(0.52f, 0.5f, 0.48f);
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float v = (y + 0.5f) / h * 2f - 1f;                   // -1..1 across the stick
+                float edge = Mathf.Clamp01((0.82f - Mathf.Abs(v)) * h * 0.5f); // anti-aliased round edge
+                float u = (float)x / w;
+                Color c = u < 0.3f ? filter : u < 0.31f ? new Color(0.78f, 0.66f, 0.42f) : u < 0.94f ? paper : ash;
+                if (u < 0.3f && ((x * 7 + y * 13) % 11) == 0) c *= 0.9f;   // cork speckle
+                if (u >= 0.94f) c = Color.Lerp(c, new Color(0.3f, 0.28f, 0.27f), Mathf.InverseLerp(0.94f, 1f, u));
+                float shade = 1f - 0.22f * Mathf.Max(0f, -v) + 0.06f * Mathf.Max(0f, v); // lit from above
+                c = new Color(c.r * shade, c.g * shade, c.b * shade, edge);
+                px[y * w + x] = c;
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                name = key, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            tex.SetPixels(px);
+            tex.Apply();
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0f, 0.5f), w / Mathf.Max(0.05f, worldLength));
+            sprite.name = key;
+            Cache[key] = sprite;
+            return sprite;
+        }
+
         // Sprites made during Play mode are destroyed when Play mode ends. If domain reload is off
         // (Enter Play Mode Options), this static cache survives, so drop dead entries and rebuild them.
         private static bool TryGetCached(string key, out Sprite sprite)

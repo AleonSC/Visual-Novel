@@ -168,7 +168,7 @@ namespace NightShift.Dialogue
                     if (int.TryParse(cmd.value, out int delta)) affinity.Add(delta);
                     continue;
                 }
-                if (StageDirector.IsBlocking(cmd.type) && !hidBox)
+                if (director.IsBlocking(cmd) && !hidBox)
                 {
                     dialogueBox.Typewriter.Clear();
                     dialogueBox.SetVisible(false);

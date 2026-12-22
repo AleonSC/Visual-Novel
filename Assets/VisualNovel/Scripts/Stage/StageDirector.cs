@@ -48,10 +48,26 @@ namespace NightShift.Stage
         public CharacterView GetCharacter(string id) =>
             string.IsNullOrEmpty(id) ? null : characters.Find(c => c != null && c.characterId == id);
 
-        /// <summary>Is this command something the story should wait for before typing text?</summary>
-        public static bool IsBlocking(StageCommandType type) =>
-            type == StageCommandType.Background || type == StageCommandType.Wait ||
-            type == StageCommandType.FadeIn || type == StageCommandType.FadeOut;
+        /// <summary>
+        /// Is this command something the story should wait for (with the text box hidden) before typing text?
+        /// Includes lighting / handing over the cigarette and taking a drag, so they play out in full.
+        /// </summary>
+        public bool IsBlocking(StageCommand cmd)
+        {
+            switch (cmd.type)
+            {
+                case StageCommandType.Background:
+                case StageCommandType.Wait:
+                case StageCommandType.FadeIn:
+                case StageCommandType.FadeOut:
+                case StageCommandType.Puff:
+                    return true;
+                case StageCommandType.Ember: // putting it out, or giving it to whoever already has it, is instant
+                    return ember && !string.IsNullOrEmpty(cmd.target) && cmd.target != "off" && ember.HolderId != cmd.target;
+                default:
+                    return false;
+            }
+        }
 
         /// <summary>Runs a command. Returns a routine to wait on for blocking commands, otherwise null.</summary>
         public IEnumerator Execute(StageCommand cmd)
@@ -91,12 +107,13 @@ namespace NightShift.Stage
                     return null;
 
                 case StageCommandType.Ember:
-                    SetEmberHolder(cmd.target, false);
-                    return null;
+                {
+                    float seconds = SetEmberHolder(cmd.target, false);
+                    return seconds > 0f ? WaitRoutine(seconds) : null;
+                }
 
                 case StageCommandType.Puff:
-                    StartCoroutine(PuffRoutine(cmd.target));
-                    return null;
+                    return PuffRoutine(cmd.target);
 
                 default:
                     return null; // Closeness is handled by the DialogueRunner
@@ -130,12 +147,15 @@ namespace NightShift.Stage
 
         // ---------- cigarette ----------
 
-        private void SetEmberHolder(string id, bool instant)
+        /// <summary>Gives the cigarette to a character (or "off"). Returns how long its animation takes.</summary>
+        private float SetEmberHolder(string id, bool instant)
         {
-            if (!ember) return;
-            if (string.IsNullOrEmpty(id) || id == "off") { ember.SetHolder("", null, instant); return; }
+            if (!ember) return 0f;
+            if (string.IsNullOrEmpty(id) || id == "off") return ember.SetHolder("", null, 1f, instant);
             var c = GetCharacterOrWarn(id);
-            ember.SetHolder(id, c != null ? c.handAnchor : null, instant);
+            // Point it toward the middle of the stage (at the other person).
+            float facing = c != null && c.CurrentPosition == "right" ? -1f : 1f;
+            return ember.SetHolder(id, c != null ? c.handAnchor : null, facing, instant);
         }
 
         private IEnumerator PuffRoutine(string id)
@@ -151,7 +171,8 @@ namespace NightShift.Stage
                 var dir = new Vector2(c.CurrentPosition == "right" ? 0.5f : -0.5f, 1f);
                 var pos = c.mouthAnchor.position;
                 pos.z = -1f;
-                smoke.Exhale(pos, dir);
+                smoke.Exhale(pos, dir, 1.6f);
+                yield return new WaitForSeconds(1.1f); // let the exhale show before the text comes back
             }
         }
 

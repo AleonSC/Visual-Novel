@@ -227,7 +227,7 @@ namespace NightShift.EditorTools
             var hand = CreateRect("HandAnchor", go.transform);
             hand.anchorMin = hand.anchorMax = new Vector2(0.5f, 0f);
             hand.sizeDelta = new Vector2(10f, 10f);
-            hand.anchoredPosition = new Vector2(160f, 480f); // fingertips of the raised hand in the sprite art
+            hand.anchoredPosition = HandFor(id); // where the sprite art's fingers are
             var mouth = CreateRect("MouthAnchor", go.transform);
             mouth.anchorMin = mouth.anchorMax = new Vector2(0.5f, 0f);
             mouth.sizeDelta = new Vector2(10f, 10f);
@@ -312,7 +312,7 @@ namespace NightShift.EditorTools
                     so.FindProperty("baseColor").colorValue = Color.white;
                     if (view.handAnchor)
                     {
-                        view.handAnchor.anchoredPosition = new Vector2(160f, 480f);
+                        view.handAnchor.anchoredPosition = HandFor(view.characterId);
                         EditorUtility.SetDirty(view.handAnchor);
                     }
                     if (view.mouthAnchor)
@@ -333,6 +333,12 @@ namespace NightShift.EditorTools
             else
                 Debug.Log($"[VN] Assigned {assigned} character sprites. Save the scene (Ctrl/Cmd+S) to keep them.");
         }
+
+        /// <summary>
+        /// Where each character holds the cigarette, from the bottom-centre of their 612 x 980 sprite
+        /// (X is mirrored automatically on the right side). Maya: raised fingers. Dana: hands around her cup.
+        /// </summary>
+        private static Vector2 HandFor(string id) => id == "dana" ? new Vector2(36f, 160f) : new Vector2(150f, 472f);
 
         /// <summary>Loads Art/Characters/{id}_{expression}.png, making sure it is imported as a Sprite.</summary>
         private static Sprite LoadCharacterSprite(string id, string expression)
