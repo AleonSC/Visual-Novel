@@ -1,305 +1,817 @@
 """
-Generates the Maya / Dana character sprites as SVG (one per expression).
+Generates the Maya / Dana character sprites as SVG (one per expression), in a painted style:
+modelled skin, strand-by-strand hair, detailed eyes/lips/hands and textured clothing.
 Render to PNG with render.js. Canvas matches CharacterView: 612 x 980, bust anchored at the bottom.
 
     python3 make_characters.py out_dir
     node render.js out_dir ../../Assets/VisualNovel/Art/Characters
+
+Anchors the game relies on: Maya's raised fingertips at (466, 500), mouths around (306, 364).
 """
+import math
 import os
+import random
 import sys
 
 W, H = 612, 980
 CX = 306
+EYE_Y = 300
+EYE_DX = 33
 
 # ---------------------------------------------------------------- expressions
-# open: eye openness 0..1 (0 = closed arc), gaze: iris offset, brow: (raise, tilt),
-# mouth: shape id, blush: 0..1, squint: lower-lid lift
+# lid: upper-lid opening (0 = closed), low: lower-lid lift, gaze: iris offset,
+# brow: (raise L, raise R, inner lift), blush 0..1, tilt: head tilt in degrees
+# mouth: w half width, l/r corner lift, open gap, plus lip fullness multiplier
 EXPR = {
-    "neutral":    dict(open=0.85, gaze=(0, 0),  brow=(0, 0),   mouth="flat",   blush=0.0, squint=0),
-    "tired":      dict(open=0.45, gaze=(0, 2),  brow=(-3, 3),  mouth="flat",   blush=0.0, squint=0, bags=True),
-    "smirk":      dict(open=0.6,  gaze=(3, 0),  brow=(2, -6),  mouth="smirk",  blush=0.0, squint=2),
-    "amused":     dict(open=0.6,  gaze=(0, 0),  brow=(3, 0),   mouth="smile",  blush=0.15, squint=4),
-    "soft":       dict(open=0.55, gaze=(0, 1),  brow=(2, 2),   mouth="small_smile", blush=0.35, squint=2),
-    "shy":        dict(open=0.55, gaze=(-5, 4), brow=(3, 4),   mouth="small",  blush=0.6, squint=1),
-    "laugh":      dict(open=0.0,  gaze=(0, 0),  brow=(5, 0),   mouth="open_smile", blush=0.3, squint=0),
-    "curious":    dict(open=1.0,  gaze=(2, -1), brow=(7, -3),  mouth="o_small", blush=0.0, squint=0),
-    "thoughtful": dict(open=0.7,  gaze=(5, -5), brow=(4, -4),  mouth="purse",  blush=0.0, squint=0),
-    "surprised":  dict(open=1.15, gaze=(0, 0),  brow=(10, 0),  mouth="o",      blush=0.1, squint=0),
+    "neutral":    dict(lid=0.86, low=0, gaze=(0, 0), brow=(0, 0, 0), blush=0.10, tilt=0,
+                       mouth=dict(w=21, l=0.5, r=0.5, open=0)),
+    "tired":      dict(lid=0.52, low=0, gaze=(0, 2), brow=(-2, -2, 3), blush=0.0, tilt=2, bags=True,
+                       mouth=dict(w=20, l=-2, r=-2, open=0)),
+    "smirk":      dict(lid=0.68, low=2, gaze=(3, 0), brow=(-1, 5, -2), blush=0.10, tilt=-2,
+                       mouth=dict(w=22, l=0, r=6.5, open=0)),
+    "amused":     dict(lid=0.72, low=3, gaze=(0, 0), brow=(3, 3, 0), blush=0.30, tilt=2,
+                       mouth=dict(w=25, l=6, r=6, open=0)),
+    "soft":       dict(lid=0.66, low=2, gaze=(0, 1), brow=(1, 1, 3), blush=0.45, tilt=3,
+                       mouth=dict(w=22, l=3.5, r=3.5, open=0)),
+    "shy":        dict(lid=0.56, low=1, gaze=(-5, 3), brow=(2, 2, 5), blush=0.95, tilt=-4,
+                       mouth=dict(w=17, l=2.5, r=1.5, open=0)),
+    "laugh":      dict(lid=0.0, low=0, gaze=(0, 0), brow=(5, 5, 1), blush=0.50, tilt=-3,
+                       mouth=dict(w=28, l=8, r=8, open=12)),
+    "curious":    dict(lid=1.02, low=0, gaze=(2, -1), brow=(3, 8, 1), blush=0.10, tilt=4,
+                       mouth=dict(w=16, l=1, r=1, open=3)),
+    "thoughtful": dict(lid=0.80, low=0, gaze=(5, -4), brow=(1, 4, -3), blush=0.05, tilt=-2,
+                       mouth=dict(w=17, l=-1.5, r=1.5, open=0)),
+    "surprised":  dict(lid=1.18, low=-1, gaze=(0, 0), brow=(9, 9, 2), blush=0.20, tilt=0,
+                       mouth=dict(w=13, l=-1, r=-1, open=12)),
 }
 
 # ---------------------------------------------------------------- characters
+# light: +1 = the lamp is on image-right (Maya stands left, facing it), -1 = image-left
 MAYA = dict(
-    id="maya",
-    skin="#e2b497", skin_shadow="#b98468", lip="#a8645a",
-    iris="#5a4632", hair="#1d1a20", hair_hi="#3a3440",
-    shirt="#1b1c22", jacket="#4a5038", jacket_dark="#363a29",
-    rim="#ffb36b", rim_side=1,  # rim light on image-right (she stands left, facing the lamp/Dana)
-    bags_always=True,
+    id="maya", light=1, seed=11,
+    skin="#e6b79b", light_skin="#fbdcc3", shade="#b3705a", deep="#6d3638", flush="#d9615c",
+    lip="#b25f5b", lip_dark="#7d3539",
+    iris="#6a4a2e", iris_hi="#b98a52", iris_dark="#2a1a12",
+    hair=["#121017", "#1c1922", "#28232f", "#39323f"], hair_hi="#7d7486", brow="#211b22",
+    shadow_make="#6b4350", lash="#140d11", bags=0.28, freckles=0,
+    eye_tilt=5, eye_scale=.96, lips=.9,
 )
 DANA = dict(
-    id="dana",
-    skin="#c99272", skin_shadow="#9c664c", lip="#b0605a",
-    iris="#3f5a3a", hair="#7a3c22", hair_hi="#a0583a",
-    shirt="#26324a", jacket="#e6dccb", jacket_dark="#c4b8a3",
-    rim="#ffb36b", rim_side=-1,
-    bags_always=False,
+    id="dana", light=-1, seed=29,
+    skin="#dba385", light_skin="#f8cfae", shade="#a5624a", deep="#66302a", flush="#d2604f",
+    lip="#b8605a", lip_dark="#7f3834",
+    iris="#4c7049", iris_hi="#a2b871", iris_dark="#1c2e20",
+    hair=["#431a10", "#662b18", "#853c21", "#a4532d"], hair_hi="#e39a5c", brow="#6a3320",
+    shadow_make="#8a5140", lash="#24120f", bags=0.08, freckles=110,
+    eye_tilt=1, eye_scale=1.0, lips=1.06,
 )
+RIM = "#ffb06a"
+COOL = "#2c3f78"
 
-# ---------------------------------------------------------------- shapes (shared)
-FACE = "M 238,282 C 236,196 376,196 374,282 C 374,340 352,388 306,402 C 260,388 238,340 238,282 Z"
-NECK = "M 278,360 L 334,360 L 340,458 Q 306,476 272,458 Z"
-TORSO = ("M 70,980 L 84,600 Q 92,480 196,452 L 262,436 Q 306,470 350,436 "
-         "L 416,452 Q 520,480 528,600 L 542,980 Z")
-
-
-def maya_hair():
-    back = ("M 214,392 C 196,300 204,176 306,168 C 408,176 416,300 398,392 "
-            "Q 384,404 366,394 L 360,300 L 252,300 L 246,394 Q 228,404 214,392 Z")
-    # side-swept fringe, heavier on her right (image left)
-    front = ("M 232,304 C 220,188 392,186 382,300 C 376,262 358,236 336,230 "
-             "C 312,258 274,270 242,272 C 238,284 234,294 232,304 Z")
-    strand = "M 300,246 C 290,276 286,306 292,336 C 282,306 284,272 294,248 Z"
-    return back, [front, strand], []
+# Maya: longer, sharper jaw. Dana: rounder cheeks, softer chin.
+FACES = {
+    "maya": ("M 306,186 C 262,186 238,220 238,266 C 238,298 240,318 247,340 C 252,362 276,389 293,399 "
+             "C 300,403 312,403 319,399 C 336,389 360,362 365,340 C 372,318 374,298 374,266 C 374,220 350,186 306,186 Z"),
+    "dana": ("M 306,186 C 262,186 237,220 237,266 C 237,300 238,324 246,346 C 253,366 270,384 286,393 "
+             "C 297,399 315,399 326,393 C 342,384 359,366 366,346 C 374,324 375,300 375,266 C 375,220 350,186 306,186 Z"),
+}
+NECK = ("M 272,350 C 275,388 274,408 268,422 C 256,438 226,446 190,458 L 250,640 L 362,640 L 422,458 "
+        "C 386,446 356,438 344,422 C 338,408 337,388 340,350 Z")
 
 
-def dana_hair():
-    back = ("M 226,330 C 214,210 250,172 306,170 C 362,172 398,210 386,330 "
-            "L 372,330 L 372,280 L 240,280 L 240,330 Z")
-    # low ponytail falling over her right shoulder (image left)
-    tail = ("M 246,360 C 214,400 196,470 204,560 C 210,600 236,610 244,580 "
-            "C 236,520 244,450 268,392 Z")
-    # full hairline with a centre part, swept back into the ponytail
-    front = ("M 236,300 C 226,196 386,196 376,300 C 372,254 344,222 308,216 L 306,198 L 304,216 "
-             "C 268,222 240,254 236,300 Z")
-    side_l = "M 240,262 C 230,300 230,348 246,380 C 240,340 242,300 250,270 Z"
-    side_r = "M 372,262 C 382,300 382,348 366,380 C 372,340 370,300 362,270 Z"
-    return back, [front, side_l, side_r], [tail]
+# ---------------------------------------------------------------- helpers
+def rgb(h):
+    return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
 
 
-# ---------------------------------------------------------------- face parts
-def eye(x, y, p, c, mirror):
-    o = p["open"]
-    gx, gy = p["gaze"]
-    if o <= 0.01:  # closed, happy arc
-        return (f'<path d="M {x-15},{y+2} Q {x},{y-9} {x+15},{y+2}" fill="none" stroke="#2a1c1c" '
-                f'stroke-width="4" stroke-linecap="round"/>')
-    top = 13 * o
-    bot = 7 * min(o, 1) - p.get("squint", 0)
-    bot = max(bot, 2)
-    almond = f"M {x-17},{y} Q {x},{y-top*1.25} {x+17},{y} Q {x},{y+bot*1.25} {x-17},{y} Z"
-    cid = f"eye{x}{y}"
-    out = [f'<clipPath id="{cid}"><path d="{almond}"/></clipPath>',
-           f'<path d="{almond}" fill="#f4ede6"/>',
-           f'<g clip-path="url(#{cid})">'
-           f'<circle cx="{x+gx}" cy="{y+gy-1}" r="9.5" fill="{c["iris"]}"/>'
-           f'<circle cx="{x+gx}" cy="{y+gy-1}" r="4.5" fill="#120c0c"/>'
-           f'<circle cx="{x+gx+3}" cy="{y+gy-4}" r="2.2" fill="#fff" opacity="0.9"/>'
-           f'<rect x="{x-20}" y="{y-20}" width="40" height="{max(0, 20 - top*1.25 + 6)}" fill="{c["skin_shadow"]}" opacity="0.35"/>'
-           f'</g>',
-           # upper lash line + outer flick
-           f'<path d="M {x-18},{y+1} Q {x},{y-top*1.3} {x+18},{y-1}" fill="none" stroke="#1e1416" '
-           f'stroke-width="3.6" stroke-linecap="round"/>',
-           f'<path d="M {x+18*mirror},{y-1} l {5*mirror},-4" stroke="#1e1416" stroke-width="2.6" stroke-linecap="round"/>']
-    if p.get("bags") or c["bags_always"]:
-        alpha = 0.45 if p.get("bags") else 0.22
-        out.append(f'<path d="M {x-14},{y+bot+5} Q {x},{y+bot+11} {x+14},{y+bot+5}" fill="none" '
-                   f'stroke="{c["skin_shadow"]}" stroke-width="2.5" opacity="{alpha}" stroke-linecap="round"/>')
+def mix(a, b, t):
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(rgb(a), rgb(b)))
+
+
+def f(v):
+    return f"{v:.1f}"
+
+
+def path(d, fill="none", op=1, blur=0, stroke=None, sw=0, extra=""):
+    s = f'<path d="{d}" fill="{fill}"'
+    if op != 1:
+        s += f' opacity="{op:.3f}"'
+    if stroke:
+        s += f' stroke="{stroke}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round"'
+    if blur:
+        s += f' filter="url(#b{blur})"'
+    return s + f' {extra}/>'
+
+
+def ell(x, y, rx, ry, fill, op=1, blur=0, rot=0):
+    r = f' transform="rotate({rot} {f(x)} {f(y)})"' if rot else ""
+    b = f' filter="url(#b{blur})"' if blur else ""
+    return f'<ellipse cx="{f(x)}" cy="{f(y)}" rx="{f(rx)}" ry="{f(ry)}" fill="{fill}" opacity="{op:.3f}"{b}{r}/>'
+
+
+def clip(cid, d, body):
+    return f'<clipPath id="{cid}"><path d="{d}"/></clipPath><g clip-path="url(#{cid})">{body}</g>'
+
+
+def bez(p, t):
+    u = 1 - t
+    k = (u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3)
+    return (sum(a * q[0] for a, q in zip(k, p)), sum(a * q[1] for a, q in zip(k, p)))
+
+
+def ribbon(pts, width):
+    """Closed outline around a polyline; width(t) gives the half width."""
+    a, b = [], []
+    n = len(pts) - 1
+    for i, (x, y) in enumerate(pts):
+        x0, y0 = pts[max(0, i - 1)]
+        x1, y1 = pts[min(n, i + 1)]
+        dx, dy = x1 - x0, y1 - y0
+        m = math.hypot(dx, dy) or 1
+        w = width(i / n)
+        a.append((x - dy / m * w, y + dx / m * w))
+        b.append((x + dy / m * w, y - dx / m * w))
+    return "M " + " L ".join(f"{f(x)},{f(y)}" for x, y in a + b[::-1]) + " Z"
+
+
+def spline(pts, n=8):
+    """Catmull-Rom through the given points."""
+    p = [pts[0]] + list(pts) + [pts[-1]]
+    out = []
+    for i in range(1, len(p) - 2):
+        for k in range(n):
+            t = k / n
+            out.append(tuple(0.5 * (2 * p[i][j] + (p[i + 1][j] - p[i - 1][j]) * t
+                                    + (2 * p[i - 1][j] - 5 * p[i][j] + 4 * p[i + 1][j] - p[i + 2][j]) * t * t
+                                    + (3 * p[i][j] - p[i - 1][j] - 3 * p[i + 1][j] + p[i + 2][j]) * t ** 3)
+                             for j in (0, 1)))
+    out.append(pts[-1])
+    return out
+
+
+# ---------------------------------------------------------------- hair
+def strands(rng, a, b, n, cols, hi, light_t=None, root=.35, width=(1.2, 3.4), jitter=5, band=(0.22, 0.42), sheen=0.5, end=0.12):
+    """Tapered locks interpolated between guide curves a and b, dark first, plus a sheen band."""
+    items = []
+    for i in range(n):
+        s = min(1, max(0, (i + rng.uniform(-.8, .8)) / max(1, n - 1)))
+        p = [[a[k][j] + (b[k][j] - a[k][j]) * s for j in (0, 1)] for k in range(4)]
+        for k, amt in ((1, 0.6), (2, 0.8), (3, 1.0)):
+            p[k][0] += rng.uniform(-jitter, jitter) * amt
+            p[k][1] += rng.uniform(-jitter, jitter) * amt
+        w = rng.uniform(*width)
+        stop = 1 - rng.uniform(0, end)
+        tone = rng.random()
+        items.append((tone, p, w, stop, s))
+    items.sort(key=lambda q: q[0] + rng.uniform(-.35, .35))
+    out = []
+    for tone, p, w, stop, s in items:
+        lit = tone if light_t is None else tone * 0.55 + 0.45 * (1 - abs(s - light_t))
+        idx = min(len(cols) - 1.001, max(0, lit * (len(cols) - 1)))
+        c = mix(cols[int(idx)], cols[int(idx) + 1], idx - int(idx))
+        pts = [bez(p, stop * k / 16) for k in range(17)]
+        out.append(path(ribbon(pts, lambda t: w * min(1, root + t * 3) * (1 - t ** 5)), c, 0.92))
+    for tone, p, w, stop, s in items:
+        if rng.random() > sheen:
+            continue
+        t0 = band[0] + rng.uniform(-.06, .06)
+        t1 = band[1] + rng.uniform(-.08, .08)
+        pts = [bez(p, t0 + (t1 - t0) * k / 10) for k in range(11)]
+        k = 1 if light_t is None else max(.25, 1 - abs(s - light_t))
+        out.append(path(ribbon(pts, lambda t: w * .42 * math.sin(math.pi * t)), hi, rng.uniform(.22, .62) * k))
     return "".join(out)
 
 
-def brow(x, y, p, c, mirror):
-    raise_, tilt = p["brow"]
-    by = y - 24 - raise_
-    inner = by + tilt * 0.5
-    outer = by - tilt * 0.5
-    ix, ox = x - 15 * mirror, x + 17 * mirror
-    return (f'<path d="M {ix},{inner} Q {x},{by-5} {ox},{outer+2}" fill="none" stroke="{c["hair"]}" '
-            f'stroke-width="5" stroke-linecap="round"/>')
+def lock(rng, p, w, cols, hi, n=9):
+    """One loose lock of hair: a small bundle that tapers to a point."""
+    a = [(x - w * k, y) for (x, y), k in zip(p, (.3, 1, .9, .1))]
+    b = [(x + w * k, y) for (x, y), k in zip(p, (.3, 1, .9, .1))]
+    return strands(rng, a, b, n, cols, hi, width=(.7, 1.9), jitter=1.6, band=(.3, .6), sheen=.35, end=.25, root=0)
+
+
+def flyaways(r, a, b, col):
+    """Fine stray hairs that follow the outline of the head."""
+    o = ""
+    for side, m in ((a, -1), (b, 1)):
+        for _ in range(9):
+            t0 = r.uniform(.12, .7)
+            t1 = min(.98, t0 + r.uniform(.12, .3))
+            k = r.uniform(1, 5)
+            pts = []
+            for i in range(9):
+                x, y = bez(side, t0 + (t1 - t0) * i / 8)
+                e = k * math.sin(math.pi * i / 8 * .75)
+                pts.append((x + m * e, y - e * .5))
+            o += path(ribbon(pts, lambda t: .45 * (1 - t) + .1), col, .7)
+    return o
+
+
+def maya_hair(c):
+    r = random.Random(c["seed"])
+    cols, hi = c["hair"], c["hair_hi"]
+    back_d = ("M 306,164 C 226,164 204,226 204,300 C 204,346 208,374 214,392 C 232,400 256,398 272,392 "
+              "L 340,392 C 356,398 380,400 398,392 C 404,374 408,346 408,300 C 408,226 386,164 306,164 Z")
+    back = path(back_d, cols[0])
+    back += strands(r, [(300, 176), (206, 190), (204, 300), (222, 402)], [(306, 190), (262, 240), (262, 330), (282, 396)],
+                    46, cols[:3], hi, sheen=0)
+    back += strands(r, [(310, 176), (406, 190), (408, 300), (390, 402)], [(306, 190), (350, 240), (350, 330), (330, 396)],
+                    46, cols[:3], hi, sheen=0)
+    # side part at image-right; heavy swept fringe to image-left
+    left_out = [(334, 166), (236, 150), (194, 240), (213, 404)]
+    left_in = [(338, 180), (328, 248), (228, 238), (247, 398)]
+    right_out = [(330, 165), (398, 160), (420, 260), (399, 404)]
+    right_in = [(338, 180), (372, 206), (378, 270), (366, 400)]
+
+    def slab(o, i):
+        return ("M {},{} C {},{} {},{} {},{} L {},{} C {},{} {},{} {},{} Z"
+                .format(*sum(map(list, o), []), *sum(map(list, i[::-1]), [])))
+    def under(o, i):   # solid under-colour stops short so the tips stay wispy
+        o2, i2 = o[:3] + [(o[3][0] + (3 if o[3][0] < CX else -3), o[3][1] - 12)], i[:3] + [(i[3][0], i[3][1] - 14)]
+        return path(slab(o2, i2), cols[1])
+    front = under(right_out, right_in) + under(left_out, left_in)
+    front += strands(r, right_in, right_out, 80, cols, hi, light_t=.7, band=(.2, .42), sheen=.75, end=.06)
+    front += strands(r, left_in, left_out, 150, cols, hi, light_t=.45, band=(.26, .42), sheen=.6, jitter=5, width=(1.2, 3), end=.06)
+    # loose pieces crossing the forehead and framing the cheeks
+    for p, w in [([(334, 180), (324, 244), (268, 246), (262, 326)], 4),
+                 ([(332, 180), (318, 244), (244, 250), (256, 352)], 5),
+                 ([(340, 180), (366, 208), (376, 270), (361, 350)], 3.4),
+                 ([(208, 330), (204, 360), (206, 384), (200, 402)], 3),
+                 ([(402, 330), (408, 362), (404, 386), (412, 402)], 3)]:
+        front += lock(r, p, w, cols, hi)
+    front += flyaways(r, left_out, right_out, cols[2])
+    return back, front, "", left_in
+
+
+def dana_hair(c):
+    r = random.Random(c["seed"])
+    cols, hi = c["hair"], c["hair_hi"]
+    back = path("M 306,166 C 236,166 220,220 222,280 C 223,330 240,366 280,394 L 332,394 C 372,366 389,330 390,280 "
+                "C 392,220 376,166 306,166 Z", cols[0])
+    lo, li = [(300, 167), (232, 158), (206, 232), (232, 338)], [(299, 205), (264, 208), (238, 240), (240, 318)]
+    ro, ri = [(300, 167), (380, 158), (406, 232), (380, 338)], [(301, 205), (346, 208), (374, 240), (372, 318)]
+    front = ""
+    for o, i, lt in ((ro, ri, .3), (lo, li, .6)):
+        front += path("M {},{} C {},{} {},{} {},{} L {},{} C {},{} {},{} {},{} Z"
+                      .format(*sum(map(list, o), []), *sum(map(list, i[::-1]), [])), cols[1])
+        front += strands(r, i, o, 105, cols, hi, light_t=lt, width=(1, 2.7), jitter=3, band=(.24, .5), sheen=.7)
+    front += path("M 300,168 C 299,178 299,190 300,204", stroke=c["shade"], sw=1.6, op=.75)
+    # soft hairline: fine hairs that start just below the edge and sweep back with it
+    for side in (li, ri):
+        dx = 1 if side is li else -1
+        for _ in range(60):
+            t = r.uniform(.04, .75)
+            pts = [bez(side, t + .10 * k / 5) for k in range(6)]
+            g = r.uniform(.5, 4)
+            pts = [(x + dx * g * (1 - k / 5) * .6, y + g * (1 - k / 5)) for k, (x, y) in enumerate(pts)]
+            front += path(ribbon(pts, lambda t: .2 + .5 * t), r.choice(cols[1:]), .6)
+    slabs, front = front, ""
+    # loose face-framing pieces
+    for p, w in [([(294, 176), (246, 200), (232, 300), (250, 384)], 5),
+                 ([(290, 178), (250, 206), (244, 290), (240, 356)], 3.2),
+                 ([(308, 176), (364, 200), (382, 300), (362, 388)], 5),
+                 ([(312, 178), (366, 208), (372, 296), (374, 352)], 3),
+                 ([(297, 184), (270, 204), (252, 236), (251, 288)], 2)]:
+        front += lock(r, p, w, cols, hi, n=13)
+    front += flyaways(r, lo, ro, cols[3])
+    # low ponytail brought forward over her right shoulder (image-left)
+    ta, tb = [(252, 346), (184, 404), (186, 520), (212, 622)], [(278, 384), (246, 430), (256, 530), (222, 616)]
+    tail = path("M 250,388 C 190,430 184,530 214,626 C 262,560 262,450 272,404 Z", "#000", .35, 8, extra='transform="translate(8 8)"')
+    tail += path("M 252,346 C 186,404 188,520 212,612 C 254,540 246,430 278,384 Z", cols[1])
+    tail += strands(r, ta, tb, 78, cols, hi, light_t=.3, width=(1.2, 3), jitter=6, band=(.3, .58), sheen=.7, end=.16)
+    return back, (slabs, front), tail, li
+
+
+# ---------------------------------------------------------------- face
+def eye(m, p, c, r):
+    """m = -1 image-left, +1 image-right. u > 0 points to the outer corner."""
+    x, y = CX + m * EYE_DX, EYE_Y
+    X = lambda u: f(x + m * u)
+    sk, sh, deep = c["skin"], c["shade"], c["deep"]
+    lid, low = p["lid"], p["low"]
+    out = []
+    # socket + eye make-up
+    out.append(ell(x + m * 2, y - 8, 24, 12, c["shadow_make"], .30, 4))
+    out.append(ell(x - m * 17, y - 8, 7, 11, sh, .38, 4))
+    if lid <= .01:
+        top = [(-19, 3), (-9, -9), (9, -10), (20, 1)]
+        d = f"M {X(-19)},{y+3} C {X(-9)},{y-9} {X(9)},{y-10} {X(20)},{y+1}"
+        out.append(path(f"M {X(-18)},{y-6} C {X(-8)},{y-17} {X(9)},{y-18} {X(20)},{y-6}", stroke=deep, sw=1.3, op=.55))
+        pts = [bez(top, k / 16) for k in range(17)]
+        out.append(path(ribbon([(x + m * a, y + b) for a, b in pts], lambda t: .7 + 1.5 * math.sin(math.pi * min(1, t * .75 + .15))), c["lash"]))
+        for k in range(11):
+            t = .3 + .7 * k / 10
+            a, b = bez(top, t)
+            out.append(path(f"M {X(a)},{f(y+b)} q {f(m*(1+3*t))},{f(2.5)} {f(m*(1.5+6*t))},{f(3.4-2.4*t)}", stroke=c["lash"], sw=1.1))
+        out.append(path(f"M {X(-14)},{y+9} C {X(-5)},{y+13} {X(8)},{y+12} {X(17)},{y+7}", stroke=sh, sw=2, op=.5, blur=1))
+        return "".join(out)
+    h, b = 15.2 * lid, 9.2 - low * 1.5
+    top = [(-19, 4), (-13, 3 - h), (7, -h * 1.12), (20, -2.5)]
+    tp = lambda q: f"{X(q[0])},{f(y + q[1])}"
+    upper = f"{tp(top[0])} C {tp(top[1])} {tp(top[2])} {tp(top[3])}"
+    shape = f"M {upper} C {X(14)},{f(y + b * .8)} {X(-6)},{f(y + b * 1.1)} {X(-19)},{y+4} Z"
+    # visible upper lid between crease and lashes
+    crease = f"{X(20)},{f(y-6)} C {X(9)},{f(y-20-3*lid)} {X(-11)},{f(y-18-2*lid)} {X(-19)},{f(y-2)}"
+    lidd = f"M {upper} L {crease} Z"
+    out.append(path(lidd, mix(sk, c["shadow_make"], .34)))
+    out.append(ell(x + m * 1, y - h * .72 - 3.5, 8, 2, c["light_skin"], .55, 1))
+    out.append(path("M " + crease, stroke=deep, sw=1.5, op=.72))
+    gx, gy = p["gaze"]
+    ix, iy, ir = x + gx, y - 1.5 + gy, 11
+    g = [f'<rect x="{x-26}" y="{y-26}" width="52" height="52" fill="#efe4dc"/>',
+         ell(x - m * 19, y + 3, 5, 5, c["flush"], .55, 1), ell(x + m * 20, y, 6, 8, "#8b6f72", .5, 2),
+         f'<circle cx="{f(ix)}" cy="{f(iy)}" r="{ir}" fill="url(#iris)"/>']
+    for k in range(34):
+        a = 2 * math.pi * (k + r.uniform(-.3, .3)) / 34
+        r0, r1 = 4.3, r.uniform(7, 10)
+        col = c["iris_hi"] if math.sin(a) > -.2 else c["iris_dark"]
+        g.append(path(f"M {f(ix+r0*math.cos(a))},{f(iy+r0*math.sin(a))} L {f(ix+r1*math.cos(a))},{f(iy+r1*math.sin(a))}",
+                      stroke=col, sw=.6, op=r.uniform(.35, .8)))
+    g += [ell(ix, iy + 5.8, 6, 3, c["iris_hi"], .55, 1),
+          f'<circle cx="{f(ix)}" cy="{f(iy)}" r="{ir-.5}" fill="none" stroke="{c["iris_dark"]}" stroke-width="1.5" opacity=".9"/>',
+          f'<circle cx="{f(ix)}" cy="{f(iy)}" r="4.5" fill="#0b0608"/>',
+          path(f"M {upper}", stroke="#2a1420", sw=9, op=.5, blur=2)]
+    li = c["light"]
+    hy = max(iy - 4.2, y - h * .8 + 4.5)
+    g += [ell(ix + li * 3.8, hy, 2.7, 2.9, "#fffaf2", .97),
+          ell(ix - li * 4, iy + 4.6, 1.5, 1.3, "#ffffff", .6)]
+    out.append(clip(f"eye{m+1}", shape, "".join(g)))
+    # lower lid: waterline, lash line, lashes
+    out.append(path(f"M {X(-17)},{f(y+4.5)} C {X(-6)},{f(y+b*1.1)} {X(14)},{f(y+b*.8)} {X(20)},{f(y-2)}", stroke=mix(sk, c["flush"], .35), sw=1.5, op=.8))
+    out.append(path(f"M {X(-8)},{f(y+b*.93+.6)} C {X(2)},{f(y+b*1.02+.5)} {X(14)},{f(y+b*.78+1)} {X(20)},{f(y-1.5)}", stroke=deep, sw=1, op=.75))
+    lowc = [(-19, 4), (-6, b * 1.1), (14, b * .8), (20, -2.5)]
+    for k in range(8):
+        t = .42 + .5 * k / 8
+        a, q = bez(lowc, t)
+        out.append(path(f"M {X(a)},{f(y+q+.6)} l {f(m*(.8+1.6*t))},{f(1.7)}", stroke=c["lash"], sw=.5, op=.4))
+    # upper lash line with wing + lashes
+    pts = [(x + m * a, y + q) for a, q in (bez(top, k / 18) for k in range(19))]
+    pts += [(x + m * 23.5, y - 5.5), (x + m * 26, y - 8)]
+    out.append(path(ribbon(pts, lambda t: .4 + 2.0 * math.sin(math.pi * min(1, t * .9 + .02)) ** .8 if t < .97 else .15), c["lash"]))
+    for k in range(22):
+        t = .3 + .7 * k / 21
+        a, q = bez(top, t)
+        L = (1.6 + 5.4 * t ** 2) * r.uniform(.8, 1.12)
+        q0 = (x + m * a, y + q)
+        lash = [q0, (q0[0] + m * L * .55, q0[1] - L * .22), (q0[0] + m * L * (.5 + .5 * t), q0[1] - L * .85)]
+        out.append(path(ribbon(spline(lash, 4), lambda v: .75 * (1 - v) + .08), c["lash"], .92))
+    # under-eye
+    bags = .5 if p.get("bags") else c["bags"]
+    out.append(path(f"M {X(-17)},{y+11} C {X(-8)},{y+18} {X(6)},{y+18} {X(15)},{y+12}", stroke=mix(sh, "#6d4a6a", .4), sw=3.5, op=bags, blur=1))
+    return "".join(out)
+
+
+def brow(m, p, c, r):
+    x, y = CX + m * EYE_DX, EYE_Y - 26
+    up = p["brow"][0 if m < 0 else 1]
+    inner = p["brow"][2]
+    q = [(x - m * 18, y + 3 - up * .8 - inner), (x - m * 6, y - 4 - up), (x + m * 9, y - 9 - up * 1.1), (x + m * 24, y + 1 - up * .7 + inner * .4)]
+    pts = [bez(q, k / 14) for k in range(15)]
+    wd = lambda t: (2.9 - 2.3 * t ** 1.8) * min(1, .55 + t * 3)
+    out = [path(ribbon(pts, wd), c["brow"], .72, 1)]
+    for _ in range(58):
+        t = r.random() ** .9
+        a, b = bez(q, t)
+        w = wd(t)
+        oy = r.uniform(-w, w) * .9
+        out.append(path(f"M {f(a)},{f(b+oy)} l {f(m*r.uniform(2.5,5.5))},{f(-3.4*(1-t)+1.6*t+r.uniform(-.6,.6))}",
+                        stroke=c["brow"], sw=.8, op=r.uniform(.5, .95)))
+    return "".join(out)
 
 
 def mouth(p, c):
-    x, y = CX, 366
-    m = p["mouth"]
-    lip = c["lip"]
-    line = f'stroke="{lip}" stroke-width="3.5" fill="none" stroke-linecap="round"'
-    if m == "flat":
-        return f'<path d="M {x-14},{y} Q {x},{y+2} {x+14},{y}" {line}/>'
-    if m == "smirk":
-        return f'<path d="M {x-14},{y+2} Q {x+2},{y+3} {x+17},{y-6}" {line}/>'
-    if m == "smile":
-        return f'<path d="M {x-17},{y-3} Q {x},{y+10} {x+17},{y-3}" {line}/>'
-    if m == "small_smile":
-        return f'<path d="M {x-12},{y-1} Q {x},{y+6} {x+12},{y-1}" {line}/>'
-    if m == "small":
-        return f'<path d="M {x-8},{y+1} Q {x},{y+3} {x+8},{y+1}" {line}/>'
-    if m == "purse":
-        return f'<path d="M {x-9},{y+1} Q {x-2},{y-2} {x+6},{y+2}" {line}/>'
-    if m == "o_small":
-        return f'<ellipse cx="{x}" cy="{y+1}" rx="5" ry="6" fill="#5a2a2a" stroke="{lip}" stroke-width="2"/>'
-    if m == "o":
-        return f'<ellipse cx="{x}" cy="{y+3}" rx="8" ry="11" fill="#4a2020" stroke="{lip}" stroke-width="2.5"/>'
-    if m == "open_smile":
-        return (f'<path d="M {x-20},{y-4} Q {x},{y+24} {x+20},{y-4} Z" fill="#4a2020" stroke="{lip}" stroke-width="2.5" '
-                f'stroke-linejoin="round"/><path d="M {x-15},{y-2} Q {x},{y+3} {x+15},{y-2} L {x+13},{y+1} Q {x},{y+6} {x-13},{y+1} Z" fill="#f2ebe4"/>')
-    return ""
+    q = p["mouth"]
+    x, y, w, g = CX, 364, q["w"], q["open"]
+    lx, ly, rx, ry = x - w, y - q["l"], x + w, y - q["r"]
+    smile = (q["l"] + q["r"]) / 2
+    cy = y + max(0, smile) * .35 - (g * .25 if g else 0)
+    ut = (6.2 - max(0, smile) * .18) * c["lips"]
+    lt = (8.2 - max(0, smile) * .15) * c["lips"]
+    lip, dk, sh = c["lip"], c["lip_dark"], c["shade"]
+    seam_u = f"C {f(x+w*.45)},{f(cy+1.5)} {f(x+4)},{f(cy-.8)} {f(x)},{f(cy+.8)} C {f(x-4)},{f(cy-.8)} {f(x-w*.45)},{f(cy+1.5)} {f(lx)},{f(ly)}"
+    upper = (f"M {f(lx)},{f(ly)} C {f(x-w*.6)},{f(cy-ut*.55)} {f(x-8)},{f(cy-ut-1)} {f(x-4.5)},{f(cy-ut-.6)} "
+             f"Q {f(x)},{f(cy-ut+2.4)} {f(x+4.5)},{f(cy-ut-.6)} C {f(x+8)},{f(cy-ut-1)} {f(x+w*.6)},{f(cy-ut*.55)} {f(rx)},{f(ry)} {seam_u} Z")
+    lb = cy + g * 1.05
+    seam_l = f"C {f(x-w*.55)},{f(lb+1.5)} {f(x-w*.3)},{f(lb+1.5)} {f(x)},{f(lb+1.5)} C {f(x+w*.3)},{f(lb+1.5)} {f(x+w*.55)},{f(lb+1.5)} {f(rx)},{f(ry)}"
+    if not g:
+        seam_l = f"C {f(x-w*.45)},{f(cy+1.5)} {f(x-4)},{f(cy-.8)} {f(x)},{f(cy+.8)} C {f(x+4)},{f(cy-.8)} {f(x+w*.45)},{f(cy+1.5)} {f(rx)},{f(ry)}"
+    lower = (f"M {f(lx)},{f(ly)} {seam_l} C {f(x+w*.65)},{f(lb+lt*.9)} {f(x+w*.4)},{f(lb+lt+1.5)} {f(x)},{f(lb+lt+1.5)} "
+             f"C {f(x-w*.4)},{f(lb+lt+1.5)} {f(x-w*.65)},{f(lb+lt*.9)} {f(lx)},{f(ly)} Z")
+    out = [ell(x, lb + lt + 6, w * .6, 3.4, sh, .55, 2)]
+    if g:
+        hole = f"M {f(lx)},{f(ly)} {seam_l} {seam_u} Z"
+        body = f'<rect x="{x-40}" y="{y-30}" width="80" height="70" fill="#3a1016"/>' + ell(x, lb + 1, w * .55, g * .38, "#b4524f", .85, 1)
+        if g > 8 and smile > 3:
+            teeth = f"M {f(lx+3)},{f(ly)} Q {f(x)},{f(cy-4)} {f(rx-3)},{f(ry)} Q {f(x)},{f(cy+g*1.55)} {f(lx+3)},{f(ly)} Z"
+            body += path(teeth, "#f3e9e0")
+            body += clip("teeth", teeth, "".join(
+                path(f"M {x+k},{f(cy-6)} L {f(x+k*.96)},{f(cy+g)}", stroke="#c9b3a8", sw=.6, op=.55) for k in (-17, -12.5, -7, 0, 7, 12.5, 17)))
+            body += path(f"M {f(lx)},{f(ly)} Q {f(x)},{f(cy+3)} {f(rx)},{f(ry)}", stroke="#3a1016", sw=4, op=.45, blur=1)
+        elif g > 8:
+            body += path(f"M {f(x-8)},{f(cy-3)} L {f(x+8)},{f(cy-3)} L {f(x+7)},{f(cy+3)} Q {x},{f(cy+4.5)} {f(x-7)},{f(cy+3)} Z", "#e6d8cf", .9)
+        out.append(clip("mth", hole, body))
+    out += [path(upper, mix(lip, dk, .28)), path(lower, lip)]
+    inner = path(f"M {f(lx)},{f(ly)} {seam_l}", stroke=dk, sw=4, op=.45, blur=1)
+    inner += ell(x + c["light"] * 3, lb + lt * .55 + .8, w * .34, 1.9, "#ffd9cc", .75, 1)
+    for k in range(-5, 6):
+        inner += path(f"M {f(x+k*w*.13)},{f(lb+2)} q {f(k*.3)},3 {f(k*.35)},{f(lt-2)}", stroke=dk, sw=.5, op=.28)
+    out.append(clip("lipl", lower, inner))
+    out.append(path(f"M {f(x-5)},{f(cy-ut-1.6)} Q {x},{f(cy-ut+1.3)} {f(x+5)},{f(cy-ut-1.6)}", stroke=c["light_skin"], sw=1.1, op=.35))
+    if not g:
+        out.append(path(f"M {f(lx)},{f(ly)} {seam_l}", stroke=c["deep"], sw=1.5, op=.95))
+    for cx_, cy_, s, lift in ((lx, ly, -1, q["l"]), (rx, ry, 1, q["r"])):
+        out.append(ell(cx_ + s * 1.5, cy_ + .5, 2.6, 2.2, c["deep"], .24, 1))
+        if lift > 3:   # smile fold
+            out.append(path(f"M {f(x+s*17)},346 Q {f(cx_+s*9)},{f(cy_-7)} {f(cx_+s*8)},{f(cy_+5)}", stroke=sh, sw=2, op=.045 * lift, blur=1))
+    return "".join(out)
 
 
-def face(p, c):
-    parts = []
-    # cheek blush
-    if p["blush"] > 0:
-        for bx in (262, 350):
-            parts.append(f'<ellipse cx="{bx}" cy="336" rx="20" ry="9" fill="#e0606a" opacity="{0.35*p["blush"]:.2f}"/>')
-    parts.append(eye(274, 302, p, c, -1))
-    parts.append(eye(338, 302, p, c, 1))
-    parts.append(brow(274, 302, p, c, -1))
-    parts.append(brow(338, 302, p, c, 1))
-    # nose: soft shadow + tip
-    parts.append(f'<path d="M 310,312 Q 316,334 304,342" fill="none" stroke="{c["skin_shadow"]}" stroke-width="3" '
-                 f'stroke-linecap="round" opacity="0.7"/>')
-    parts.append(mouth(p, c))
-    return "".join(parts)
+def face(p, c, fringe):
+    FACE = FACES[c["id"]]
+    r = random.Random(c["seed"] + 5)
+    L = c["light"]                       # lit side
+    S = lambda dx: f(CX - L * dx)        # x on the shadow side
+    T = lambda dx: f(CX + L * dx)        # x on the lit side
+    sk, sh, hi, deep = c["skin"], c["shade"], c["light_skin"], c["deep"]
+    b = []
+    # big planes
+    b.append(path(f"M {S(80)},180 L {S(80)},410 L {S(-6)},410 C {S(24)},392 {S(44)},366 {S(49)},336 C {S(54)},310 {S(50)},280 {S(56)},250 C {S(56)},220 {S(40)},200 {S(20)},180 Z", sh, .62, 8))
+    b.append(path(f"M {T(80)},300 L {T(80)},410 L {T(4)},410 C {T(34)},394 {T(54)},364 {T(60)},334 Z", sh, .32, 8))
+    b.append(ell(CX + L * 12, 236, 38, 26, hi, .62, 14))
+    b.append(ell(CX + L * 45, 326, 17, 12, hi, .75, 8))
+    b.append(ell(CX - L * 38, 322, 13, 9, hi, .28, 8))
+    b.append(ell(CX + L * 3, 389, 11, 6, hi, .5, 4))
+    b.append(ell(CX, 352, 24, 12, hi, .16, 4))
+    # blood under the skin: cheeks, nose
+    fl = .20 + p["blush"] * .5
+    for s in (-1, 1):
+        b.append(ell(CX + s * 44, 332, 21, 12, c["flush"], fl, 8, rot=-s * 14))
+    b.append(ell(CX, 336, 12, 8, c["flush"], .16 + p["blush"] * .25, 4))
+    if p["blush"] > .8:
+        for s in (-1, 1):
+            for k in range(4):
+                b.append(path(f"M {CX+s*44-9+k*6},335 l 3,-7", stroke=c["flush"], sw=1.1, op=.42))
+    # hair shadow falling on the forehead
+    q = fringe
+    b.append(path("M {},{} C {},{} {},{} {},{}".format(*sum(map(list, q), [])), stroke=deep, sw=20, op=.42, blur=4))
+    b.append(path("M 334,186 C 372,206 376,270 368,400" if c["id"] == "maya" else "M 301,194 C 352,202 372,244 372,318", stroke=deep, sw=14, op=.34, blur=4))
+    # nose: side plane, bridge light, tip, wings, nostrils, cast shadow
+    b.append(path(f"M {S(15)},276 C {S(8)},292 {S(7)},308 {S(10)},326 C {S(13)},334 {S(12)},342 {S(5)},342 C {S(3)},330 {S(3)},300 {S(5)},280 Z", sh, .62, 2))
+    b.append(path(f"M {T(2)},284 C {T(3)},300 {T(2)},314 {T(2)},326", stroke=hi, sw=4.5, op=.75, blur=2))
+    b.append(ell(CX, 346, 13, 4.5, sh, .62, 2))
+    b.append(ell(CX, 333, 8, 7, mix(sk, c["flush"], .18), .5, 2))
+    for s in (-1, 1):
+        b.append(path(f"M {CX+s*11.5},330 C {CX+s*15},335 {CX+s*14},341 {CX+s*9.5},341.5", stroke=mix(sh, deep, .3), sw=1.3, op=.4 if s == L else .6))
+        b.append(path(f"M {CX+s*9.5},342 C {CX+s*8},338.5 {CX+s*4.5},339 {CX+s*3},342.3 C {CX+s*5},343.4 {CX+s*8},343.4 {CX+s*9.5},342 Z", deep, .85))
+    b.append(path(f"M {CX-5},342.5 Q {CX},346 {CX+5},342.5", stroke=mix(sh, deep, .3), sw=1.2, op=.6))
+    b.append(ell(CX + L * 2.6, 330.5, 2.6, 2.1, "#fff3e6", .85, 1))
+    # philtrum
+    b.append(path(f"M {S(2.5)},347 L {S(3)},354", stroke=sh, sw=2, op=.45, blur=1))
+    b.append(path(f"M {T(2.5)},347 L {T(3)},354", stroke=hi, sw=1.5, op=.25, blur=1))
+    # freckles
+    for _ in range(c["freckles"]):
+        x = CX + r.gauss(0, 27)
+        y = 326 + r.gauss(0, 8) - abs(x - CX) * .06
+        b.append(ell(x, y, r.uniform(.35, .95), r.uniform(.35, .8), "#8a4428", r.uniform(.2, .5)))
+    if c["id"] == "maya":
+        b.append(ell(331, 377, 1.3, 1.3, "#4a2424", .85))   # beauty mark
+    out = [path(FACE, sk), clip("facec", FACE, "".join(b) + path(FACE, stroke=mix(sh, deep, .4), sw=2.4, op=.7, blur=1))]
+    out.append(mouth(p, c))
+    for m in (-1, 1):
+        k = c["eye_scale"]
+        out.append(f'<g transform="translate({CX+m*EYE_DX} {EYE_Y}) rotate({-m*c["eye_tilt"]}) scale({k}) translate({-CX-m*EYE_DX} {-EYE_Y})">{eye(m, p, c, r)}</g>')
+        out.append(brow(m, p, c, r))
+    return "".join(out)
+
+
+def ears(c):
+    out = ""
+    for s in (-1, 1):
+        x = CX + s * (70 if c["id"] == "maya" else 73)
+        d = (f"M {x-s*5},286 C {x+s*4},276 {x+s*13},284 {x+s*11},302 C {x+s*9},316 {x+s*6},334 {x-s*3},336 Z")
+        out += path(d, mix(c["skin"], c["flush"], .14))
+        out += path(f"M {x},290 C {x+s*8},288 {x+s*8},304 {x+s*4},316 M {x+s*1},300 C {x+s*5},304 {x+s*2},312 {x-s*1},318", stroke=c["shade"], sw=1.8, op=.8)
+        if c["id"] == "dana":
+            out += ell(x + s * 1.5, 331, 2.6, 2.6, "#d9a94e") + ell(x + s * 1.5 - .8, 330, 1, 1, "#fff3c8")
+    return out
+
+
+def neck(c, vneck):
+    L, sk, sh, hi, deep = c["light"], c["skin"], c["shade"], c["light_skin"], c["deep"]
+    S = lambda dx: f(CX - L * dx)
+    T = lambda dx: f(CX + L * dx)
+    b = [path("M 262,340 L 350,340 L 344,404 C 330,424 284,428 266,406 Z", mix(sh, deep, .45), .82, 4),
+         path(f"M {S(44)},350 L {S(12)},360 C {S(14)},400 {S(16)},430 {S(6)},452 L {S(44)},440 Z", sh, .55, 8),
+         # neck tendons meeting at the notch
+         path(f"M {S(26)},400 C {S(22)},424 {S(14)},444 {S(6)},456", stroke=sh, sw=4, op=.6, blur=2),
+         path(f"M {T(26)},400 C {T(22)},424 {T(14)},444 {T(6)},456", stroke=sh, sw=3.4, op=.55, blur=2),
+         path(f"M {T(20)},404 C {T(17)},424 {T(11)},440 {T(5)},450", stroke=hi, sw=3, op=.55, blur=2),
+         ell(CX, 460, 7, 6, sh, .7, 2)]
+    # collarbones: shadow below, light on top
+    for s in (-1, 1):
+        lit = s == L
+        b.append(path(f"M {CX+s*9},462 C {CX+s*34},462 {CX+s*62},452 {CX+s*100},450", stroke=sh, sw=5, op=.62, blur=2))
+        b.append(path(f"M {CX+s*9},457 C {CX+s*34},457 {CX+s*62},447 {CX+s*96},445", stroke=hi, sw=3.4, op=.8 if lit else .4, blur=1))
+        b.append(ell(CX + s * 44, 440, 22, 7, sh, .3, 4))
+    # chest planes
+    b.append(ell(CX + L * 26, 498, 34, 26, hi, .5, 14))
+    b.append(ell(CX - L * 38, 512, 26, 50, sh, .42, 14))
+    b.append(path("M 306,516 C 305,540 305,556 306,590", stroke=sh, sw=6, op=.6, blur=4))
+    b.append(path(vneck, stroke=deep, sw=11, op=.42, blur=4))
+    if c["freckles"]:
+        r = random.Random(3)
+        for _ in range(60):
+            b.append(ell(CX + r.gauss(0, 36), 482 + r.gauss(0, 20), r.uniform(.5, 1.2), r.uniform(.5, 1), "#8a4428", r.uniform(.15, .4)))
+    return path(NECK, sk) + clip("neckc", NECK, "".join(b) + path(NECK, stroke=mix(sh, deep, .4), sw=2.4, op=.6, blur=1))
+
+
+# ---------------------------------------------------------------- hands
+def finger(c, pts, w0, w1, nail=None, op_line=.75, soft=False):
+    L, sk, sh, hi, deep = c["light"], c["skin"], c["shade"], c["light_skin"], c["deep"]
+    s = spline(pts)
+    n = len(s)
+    x0, y0 = s[-2]
+    x1, y1 = s[-1]
+    m = math.hypot(x1 - x0, y1 - y0) or 1
+    ux, uy = (x1 - x0) / m, (y1 - y0) / m
+    wid = lambda t: w0 + (w1 - w0) * t + .5 * math.sin(t * math.pi * 3) * .6
+    d = ribbon(s, wid)
+    cap = ell(x1, y1, w1, w1, sk)
+    k = finger.k = getattr(finger, "k", 0) + 1
+    root = ell(*pts[0], w0 * 1.05, w0 * 1.05, sk, 1, 2) if soft else ""
+    line = f'<g stroke="{mix(sh, deep, .45)}" stroke-width="1.8" stroke-linejoin="round" opacity="{op_line}">{path(d, "none")}<circle cx="{f(x1)}" cy="{f(y1)}" r="{w1}" fill="none"/></g>'
+    body = path(d, sk) + cap
+    mid = "M " + " L ".join(f"{f(a + L * w0 * .28)},{f(b - w0 * .1)}" for a, b in s)
+    far = "M " + " L ".join(f"{f(a - L * w0 * .85)},{f(b + w0 * .35)}" for a, b in s)
+    shade = path(far, stroke=sh, sw=w0 * .9, op=.62, blur=2) + path(mid, stroke=hi, sw=w0 * .5, op=.6, blur=2)
+    shade += ell(x1, y1, w1, w1, c["flush"], .22, 2)
+    out = line + body + f'<clipPath id="fg{k}"><path d="{d}"/><circle cx="{f(x1)}" cy="{f(y1)}" r="{w1}"/></clipPath><g clip-path="url(#fg{k})">{shade}</g>' + root
+    if nail:
+        a = math.degrees(math.atan2(uy, ux))
+        out += ell(x1, y1, w1 * .8, w1 * .62, nail, 1, 0, rot=round(a)) + ell(x1 - w1 * .15, y1 - w1 * .25, w1 * .4, w1 * .14, "#fff", .6, 0, rot=round(a))
+    return out
+
+
+def maya_hand(c):
+    sk, sh, hi, deep = c["skin"], c["shade"], c["light_skin"], c["deep"]
+    palm = ("M 434,650 C 436,628 428,612 422,594 C 418,578 424,564 436,558 C 452,552 476,556 486,568 "
+            "C 494,582 488,606 478,622 C 474,632 474,642 476,652 Z")
+    nail = "#8c3f49"
+    o = finger(c, [(458, 566), (468, 540), (482, 511)], 8, 5.8)           # middle
+    o += finger(c, [(440, 570), (446, 540), (464, 503)], 8.2, 5.8)        # index
+    b = [path("M 420,560 L 446,650 L 420,660 Z", sh, .6, 8), ell(462, 590, 14, 18, hi, .5, 8), ell(446, 604, 9, 20, c["flush"], .22, 8),
+         path("M 436,580 C 452,584 456,604 446,626", stroke=mix(sh, deep, .3), sw=1.6, op=.6),
+         path("M 440,640 C 452,646 464,646 474,640", stroke=mix(sh, deep, .3), sw=1.4, op=.5)]
+    o += path(palm, sk, stroke=mix(sh, deep, .45), sw=1.6) + path(palm, sk) + clip("palm", palm, "".join(b))
+    o += finger(c, [(480, 580), (487, 586), (488, 596), (482, 603), (473, 605)], 6.6, 5.6, nail, soft=True)     # pinky, curled
+    o += finger(c, [(470, 570), (478, 575), (480, 585), (473, 593), (462, 594)], 7.4, 6.2, nail, soft=True)     # ring, curled
+    o += finger(c, [(438, 618), (431, 604), (433, 590), (443, 581), (455, 577)], 9, 6.2, nail, soft=True)   # thumb
+    return o
+
+
+def folds(rng, lines, dark, light):
+    """lines: (path, width, strength). Each fold = soft dark stroke + a crisp light edge."""
+    o = ""
+    for d, w, s in lines:
+        o += path(d, stroke=dark, sw=w, op=.75 * s, blur=4 if w > 9 else 2)
+        o += path(d, stroke=light, sw=w * .4, op=.5 * s, blur=2, extra=f'transform="translate({f(w*.55)} {f(-w*.45)})"')
+        o += path(d, stroke=dark, sw=1.1, op=.55 * s)
+    return o
+
+
+def stitches(d, col, op=.75):
+    return path(d, stroke=col, sw=1.1, op=op, extra='stroke-dasharray="4 3"')
 
 
 # ---------------------------------------------------------------- outfits
-def bust(c, top, edge):
-    """Fuller chest with a low V neckline. Drawn over the torso, under any jacket."""
-    sk, sh = c["skin"], c["skin_shadow"]
-    return "".join([
-        # fuller chest volume on the top
-        f'<path d="M 196,470 C 170,540 186,640 262,650 C 290,652 300,640 306,630 '
-        f'C 312,640 322,652 350,650 C 426,640 442,540 416,470 Z" fill="{top}"/>',
-        f'<ellipse cx="248" cy="572" rx="58" ry="60" fill="url(#bustHi)"/>',
-        f'<ellipse cx="364" cy="572" rx="58" ry="60" fill="url(#bustHi)"/>',
-        # under-bust shadow
-        f'<path d="M 206,606 C 226,654 284,660 306,632 C 328,660 386,654 406,606" fill="none" '
-        f'stroke="#000" stroke-opacity="0.16" stroke-width="10" stroke-linecap="round"/>',
-        # low V neckline showing cleavage
-        f'<path d="M 260,436 Q 306,464 352,436 L 352,474 C 348,540 326,586 306,606 '
-        f'C 286,586 264,540 260,474 Z" fill="{sk}"/>',
-        f'<path d="M 306,600 C 300,566 286,546 268,538" fill="none" stroke="{sh}" stroke-width="3" '
-        f'opacity="0.55" stroke-linecap="round"/>',
-        f'<path d="M 306,600 C 312,566 326,546 344,538" fill="none" stroke="{sh}" stroke-width="3" '
-        f'opacity="0.55" stroke-linecap="round"/>',
-        f'<path d="M 306,566 L 306,600" stroke="{sh}" stroke-width="3" opacity="0.6" stroke-linecap="round"/>',
-        f'<path d="M 258,442 C 262,522 288,586 306,610 C 324,586 350,522 354,442" fill="none" '
-        f'stroke="{edge}" stroke-width="5" stroke-linejoin="round"/>',
-        # collarbones
-        f'<path d="M 232,458 Q 256,468 284,462 M 380,458 Q 356,468 328,462" fill="none" stroke="{sh}" '
-        f'stroke-width="2.5" opacity="0.45" stroke-linecap="round"/>',
-    ])
+VNECK = "M 246,440 C 254,500 282,552 306,578 C 330,552 358,500 366,440"
+
+
+def top(c, base, dark, light, trim):
+    """Fitted V-neck top."""
+    L = c["light"]
+    d = ("M 246,440 C 254,500 282,552 306,578 C 330,552 358,500 366,440 L 424,452 L 446,980 L 166,980 L 188,452 Z")
+    b = [ell(CX - 48, 566, 46, 44, light, .42 if L < 0 else .22, 14), ell(CX + 48, 566, 46, 44, light, .42 if L > 0 else .22, 14),
+         path("M 210,606 C 232,644 284,646 306,620 C 328,646 380,644 402,606 C 384,668 330,664 306,640 C 282,664 228,668 210,606 Z", dark, .55, 8),
+         path("M 306,584 C 304,600 304,616 306,634", stroke=dark, sw=9, op=.6, blur=4),
+         folds(None, [("M 300,612 C 270,650 240,664 214,668", 7, .22), ("M 312,616 C 338,660 372,676 398,682", 7, .22),
+                      ("M 290,680 C 300,740 292,800 300,860", 9, .5), ("M 338,690 C 330,760 340,830 330,900", 8, .4),
+                      ("M 246,680 C 252,740 244,800 250,880", 8, .4)], dark, light)]
+    o = path(d, base) + clip("topc", d, "".join(b) + f'<rect x="150" y="430" width="310" height="550" fill="url(#jersey)" opacity=".5"/>')
+    o += path(VNECK, stroke=trim, sw=6.5) + path(VNECK, stroke=light, sw=1.1, op=.7, extra='transform="translate(0 -1.6)"')
+    o += stitches("M 239,442 C 247,504 278,560 306,587 C 334,560 365,504 373,442", light, .5)
+    return o
+
+
+def shade_garment(cid, d, c, body):
+    """Shared light: warm from the lamp side, cool on the other, fading toward the waist."""
+    return clip(cid, d, body + '<rect width="612" height="980" fill="url(#side)"/><rect width="612" height="980" fill="url(#fall)"/>')
 
 
 def maya_outfit(c):
-    j, jd, s = c["jacket"], c["jacket_dark"], c["shirt"]
-    return "".join([
-        f'<path d="{TORSO}" fill="{s}"/>',
-        bust(c, s, "#0e0f14"),
-        # open jacket, pushed back off the chest
-        f'<path d="M 70,980 L 84,600 Q 92,480 196,452 L 226,446 L 200,600 L 214,980 Z" fill="{j}"/>',
-        f'<path d="M 542,980 L 528,600 Q 520,480 416,452 L 386,446 L 412,600 L 398,980 Z" fill="{j}"/>',
-        # lapels
-        f'<path d="M 226,446 L 200,600 L 182,560 L 196,470 Z" fill="{jd}"/>',
-        f'<path d="M 386,446 L 412,600 L 430,560 L 416,470 Z" fill="{jd}"/>',
-        # smoker's pose: right arm across the waist, left elbow resting on it, hand raised by the collarbone
-        f'<path d="M 150,782 L 452,748" stroke="{jd}" stroke-width="86" stroke-linecap="round"/>',
-        f'<path d="M 454,772 L 436,566" stroke="{j}" stroke-width="70" stroke-linecap="round"/>',
-        f'<path d="M 470,760 L 456,590" stroke="#000" stroke-opacity="0.15" stroke-width="14" stroke-linecap="round"/>',
-        f'<ellipse cx="432" cy="538" rx="25" ry="31" fill="{c["skin"]}" transform="rotate(-12 432 538)"/>',
-        # two relaxed fingers angled out (the game draws the ember just past them)
-        f'<path d="M 440,516 L 462,500 M 446,526 L 468,514" stroke="{c["skin"]}" stroke-width="11" stroke-linecap="round"/>',
-        f'<path d="M 418,548 q 12,8 26,2" stroke="{c["skin_shadow"]}" stroke-width="2.5" fill="none" opacity="0.6"/>',
-        # small silver earring
-        f'<circle cx="240" cy="336" r="4" fill="none" stroke="#cfd3da" stroke-width="2.2"/>',
-    ])
+    base, dark, light, hi = "#515a3c", "#23281a", "#7f8958", "#a7ab74"
+    r = random.Random(4)
+    o = top(c, "#1d1e26", "#08080c", "#4b4d5e", "#111218")
+    # fine silver chain with a small pendant
+    o += path("M 262,452 C 272,488 292,512 306,520 C 320,512 340,488 350,452", stroke="#7a5348", sw=1.6, op=.5, blur=1, extra='transform="translate(0 2.5)"')
+    o += path("M 262,452 C 272,488 292,512 306,520 C 320,512 340,488 350,452", stroke="#dfe2ea", sw=1.3, extra='stroke-dasharray="2.2 1"')
+    o += ell(306, 525, 3.4, 4.6, "#c9ced8") + ell(305, 523.5, 1.2, 1.6, "#fff")
+    left = ("M 232,434 C 200,450 160,458 136,482 C 110,508 104,570 98,640 C 90,760 84,870 82,980 L 208,980 C 214,860 206,720 206,640 C 206,570 220,500 246,446 Z")
+    right = ("M 380,434 C 412,450 452,458 476,482 C 502,508 508,570 514,640 C 522,760 528,870 530,980 L 404,980 C 398,860 406,720 406,640 C 406,570 392,500 366,446 Z")
+    # jacket casts onto the top
+    o += clip("jshadow", "M 188,440 L 424,440 L 440,980 L 172,980 Z", path(left, "#000", .5, 8, extra='transform="translate(7 4)"') + path(right, "#000", .5, 8, extra='transform="translate(-7 4)"'))
+    fl = folds(r, [("M 142,500 C 160,540 162,580 150,630", 11, .8), ("M 120,560 C 136,600 140,640 128,690", 10, .7),
+                   ("M 176,470 C 188,520 186,590 172,650", 10, .6), ("M 104,650 C 130,664 150,662 172,650", 7, .7),
+                   ("M 198,660 C 184,720 190,800 180,900", 11, .6), ("M 100,840 C 126,850 150,850 176,838", 9, .6)], dark, light)
+    seams = path("M 152,466 C 176,520 178,600 170,690 L 166,980", stroke=dark, sw=1.8, op=.85) + stitches("M 157,466 C 181,520 183,600 175,690 L 171,980", hi, .6)
+    o += path(left, base) + shade_garment("jl", left, c, fl + seams + '<rect width="612" height="980" fill="url(#twill)" opacity=".55"/>')
+    fr = folds(r, [("M 470,500 C 452,540 450,580 462,630", 11, .7), ("M 492,560 C 478,600 474,640 486,690", 10, .7),
+                   ("M 432,470 C 424,520 426,590 438,650", 10, .6), ("M 508,640 C 488,662 470,662 446,656", 7, .7),
+                   ("M 414,660 C 428,720 422,800 432,900", 11, .6)], dark, light)
+    seams = path("M 460,466 C 436,520 434,600 442,690 L 446,980", stroke=dark, sw=1.8, op=.85) + stitches("M 455,466 C 431,520 429,600 437,690 L 441,980", hi, .6)
+    o += path(right, base) + shade_garment("jr", right, c, fr + seams + '<rect width="612" height="980" fill="url(#twill)" opacity=".55"/>')
+    # breast pocket (image-left) with the outline of a cigarette pack
+    o += ('<g transform="rotate(3 176 590)">' + path("M 150,566 L 200,566 L 199,626 L 175,634 L 151,626 Z", mix(base, dark, .18), stroke=dark, sw=1.5)
+          + path("M 159,574 L 189,574 L 189,622 L 159,622 Z", light, .28, 1) + path("M 189,576 L 189,622 L 160,622", stroke=dark, sw=2.4, op=.7, blur=1)
+          + stitches("M 154,570 L 154,623 L 175,630 L 196,623 L 196,570", hi, .6)
+          + path("M 148,556 L 202,556 L 202,570 L 175,580 L 148,570 Z", mix(base, light, .16), stroke=dark, sw=1.5)
+          + ell(175, 571, 3.4, 3.4, "#8d8a78") + ell(174, 570, 1.3, 1.3, "#e8e4d0") + "</g>")
+    # collar + front bands
+    for s in (-1, 1):
+        X = lambda v: f(CX + s * v)
+        band = f"M {X(60)},446 C {X(86)},500 {X(100)},570 {X(100)},640 L {X(98)},980 L {X(112)},980 L {X(114)},640 C {X(114)},570 {X(100)},500 {X(74)},440 Z"
+        o += path(band, mix(base, dark, .3), stroke=dark, sw=1.2)
+        for k in range(26):   # zip teeth
+            yy = 560 + k * 16
+            o += path(f"M {X(98)},{yy} L {X(102)},{yy}", stroke="#c5bd9a", sw=2.4, op=.7)
+        col = f"M {X(52)},410 C {X(66)},424 {X(96)},432 {X(122)},444 C {X(120)},478 {X(108)},510 {X(92)},532 C {X(84)},494 {X(66)},462 {X(50)},436 Z"
+        lit = s == c["light"]
+        o += path(col, "#000", .5, 4, extra='transform="translate(0 7)"')
+        o += path(col, mix(base, light, .35 if lit else .05), stroke=dark, sw=1.5)
+        o += clip(f"col{s+1}", col, path(f"M {X(52)},414 C {X(62)},450 {X(80)},484 {X(90)},530", stroke=dark, sw=14, op=.6, blur=4)
+                  + path(f"M {X(74)},428 C {X(96)},436 {X(112)},444 {X(118)},450", stroke=hi, sw=5, op=.6 if lit else .25, blur=2)
+                  + '<rect width="612" height="980" fill="url(#twill)" opacity=".5"/>')
+        o += stitches(f"M {X(62)},427 C {X(80)},434 {X(100)},440 {X(117)},449 C {X(114)},478 {X(104)},504 {X(92)},522", hi, .75)
+        ep = f"M {X(112)},456 L {X(158)},477 L {X(154)},491 L {X(108)},472 Z"   # epaulette
+        o += path(ep, mix(base, light, .2), stroke=dark, sw=1.4) + ell(CX + s * 126, 471, 2.6, 2.6, "#a7a38c")
+    # arm across the waist
+    arm = "M 92,742 C 100,712 130,712 170,722 L 448,740 C 476,744 484,800 456,812 L 170,832 C 118,836 84,800 92,742 Z"
+    o += clip("armsh", "M 94,640 L 520,640 L 528,980 L 84,980 Z", path(arm, "#000", .6, 14, extra='transform="translate(0 14)"')) + path(arm, base)
+    o += shade_garment("arm", arm, c, path("M 90,826 L 470,806", stroke=dark, sw=36, op=.8, blur=8) + folds(r, [
+        ("M 150,724 C 172,756 172,790 158,826", 10, .8), ("M 214,728 C 236,756 236,792 224,826", 8, .6),
+        ("M 300,734 C 316,756 316,788 306,816", 8, .5), ("M 110,734 C 132,766 128,800 118,822", 9, .7)], dark, light)
+        + '<rect width="612" height="980" fill="url(#twill)" opacity=".5"/>') + path(arm, stroke=dark, sw=1.4, op=.8)
+    # raised forearm, elbow resting on the other wrist
+    fore = "M 430,662 C 420,700 416,740 424,784 C 436,820 494,824 508,782 C 516,740 500,700 482,660 Z"
+    o += path(fore, "#000", .55, 8, extra='transform="translate(-6 6)"')
+    o += maya_hand(c)
+    o += path(fore, mix(base, light, .1))
+    o += shade_garment("fore", fore, c, path("M 424,660 C 414,720 414,760 424,800", stroke=dark, sw=24, op=.75, blur=8) + folds(r, [
+        ("M 426,700 C 450,716 478,714 496,696", 7, .8), ("M 422,738 C 450,756 484,752 506,730", 8, .8),
+        ("M 428,784 C 452,784 484,782 506,762", 8, .6)], dark, light) + '<rect width="612" height="980" fill="url(#twill)" opacity=".5"/>')
+    o += path(fore, stroke=dark, sw=1.3, op=.7)
+    cuff = "M 426,648 C 442,656 468,656 484,646 L 488,672 C 468,682 440,682 422,674 Z"
+    o += path(cuff, mix(base, light, .22), stroke=dark, sw=1.5) + stitches("M 425,670 C 442,677 468,677 486,667", hi, .8) + stitches("M 428,654 C 444,661 468,661 484,651", hi, .6)
+    return o
 
 
-def dana_outfit(c):
-    j, jd, s = c["jacket"], c["jacket_dark"], c["shirt"]
-    return "".join([
-        f'<path d="{TORSO}" fill="{s}"/>',
-        bust(c, s, "#1b2438"),
-        # cardigan
-        f'<path d="M 70,980 L 84,600 Q 92,480 196,452 L 244,440 C 206,540 208,660 250,980 Z" fill="{j}"/>',
-        f'<path d="M 542,980 L 528,600 Q 520,480 416,452 L 368,440 C 406,540 404,660 362,980 Z" fill="{j}"/>',
-        f'<path d="M 244,440 C 206,540 208,660 250,980" stroke="{jd}" stroke-width="10" fill="none"/>',
-        f'<path d="M 368,440 C 406,540 404,660 362,980" stroke="{jd}" stroke-width="10" fill="none"/>',
-        # knit texture
-        "".join(f'<path d="M {x},{y} l 0,22" stroke="{jd}" stroke-width="3" opacity="0.5"/>'
-                for x in range(110, 200, 24) for y in range(560, 980, 60)),
-        "".join(f'<path d="M {x},{y} l 0,22" stroke="{jd}" stroke-width="3" opacity="0.5"/>'
-                for x in range(420, 520, 24) for y in range(560, 980, 60)),
-        # lanyard + badge
-        # lanyard hangs to one side, badge clipped at the waist
-        f'<path d="M 246,452 C 220,560 226,640 240,676 M 270,446 C 248,540 246,630 250,676" '
-        f'fill="none" stroke="#3b6fb0" stroke-width="5"/>',
-        f'<g transform="rotate(-6 246 700)"><rect x="222" y="672" width="44" height="60" rx="5" fill="#f2f2f0"/>'
-        f'<rect x="229" y="681" width="30" height="22" rx="2" fill="#9fb3c8"/>'
-        f'<rect x="229" y="710" width="30" height="5" fill="#8a8f98"/></g>',
-        # forearms + paper coffee cup, held low
-        f'<path d="M 120,970 L 262,830" stroke="{jd}" stroke-width="84" stroke-linecap="round"/>',
-        f'<path d="M 492,970 L 350,830" stroke="{jd}" stroke-width="84" stroke-linecap="round"/>',
-        f'<path d="M 276,772 L 336,772 L 330,870 L 282,870 Z" fill="#f4efe6"/>',
-        f'<rect x="278" y="802" width="56" height="30" fill="#8a5a3a"/>',
-        f'<rect x="272" y="762" width="68" height="12" rx="4" fill="#ece6da"/>',
-        f'<ellipse cx="270" cy="826" rx="24" ry="28" fill="{c["skin"]}"/>',
-        f'<ellipse cx="342" cy="826" rx="24" ry="28" fill="{c["skin"]}"/>',
-        # tiny stud earrings
-        f'<circle cx="240" cy="334" r="3" fill="#e8c46a"/><circle cx="372" cy="334" r="3" fill="#e8c46a"/>',
-    ])
+def cable(x, y0, y1, dark, light, lean=0):
+    """A braided cable-knit column."""
+    o = ""
+    y, k = y0, 0
+    while y < y1:
+        xx = x + lean * (y - y0)
+        s = 1 if k % 2 else -1
+        d = f"M {f(xx+s*8)},{y} C {f(xx+s*9)},{y+11} {f(xx-s*9)},{y+13} {f(xx-s*8)},{y+27}"
+        o += path(d, stroke=dark, sw=11, op=.42, blur=1, extra='transform="translate(1.5 2)"') + path(d, stroke=light, sw=8, op=.8)
+        o += path(d, stroke=dark, sw=.9, op=.4) + path(d, stroke=dark, sw=.7, op=.3, extra='transform="translate(2.6 0)"')
+        y += 14
+        k += 1
+    for s in (-1, 1):
+        o += path(f"M {f(x+s*17)},{y0} L {f(x+s*17+lean*(y1-y0))},{y1}", stroke=dark, sw=2.4, op=.5, blur=1)
+    return o
+
+
+def dana_outfit(c, tail):
+    base, dark, light = "#e4d6bf", "#8d765c", "#fbf2e0"
+    r = random.Random(8)
+    o = top(c, "#2b3a5a", "#0f1628", "#5f77a6", "#1e2a45")
+    left = ("M 236,434 C 204,448 164,456 138,480 C 112,506 104,570 98,640 C 90,760 84,870 82,980 L 214,980 C 200,860 190,740 196,640 C 200,570 220,500 250,442 Z")
+    right = ("M 376,434 C 408,448 448,456 474,480 C 500,506 508,570 514,640 C 522,760 528,870 530,980 L 398,980 C 412,860 422,740 416,640 C 412,570 392,500 362,442 Z")
+    o += clip("jshadow", "M 188,440 L 424,440 L 440,980 L 172,980 Z", path(left, "#000", .45, 8, extra='transform="translate(8 4)"') + path(right, "#000", .45, 8, extra='transform="translate(-8 4)"'))
+    # lanyard + badge sit on the top, under the cardigan edge
+    o += path("M 256,446 C 238,530 238,620 252,690 M 354,446 C 340,560 300,640 262,690", stroke="#0c1222", sw=7, op=.5, blur=2, extra='transform="translate(2 4)"')
+    o += path("M 256,446 C 238,530 238,620 252,690 M 354,446 C 340,560 300,640 262,690", stroke="#2f62a8", sw=6)
+    o += path("M 254,446 C 236,530 236,620 250,690 M 352,446 C 338,560 298,640 260,690", stroke="#7fb0ec", sw=1.2, op=.8)
+    o += ('<g transform="rotate(-4 258 730)">' + path("M 254,686 L 262,686 L 262,702 L 254,702 Z", "#aeb4be") + ell(258, 690, 3, 3, "#e9edf2")
+          + '<rect x="233" y="705" width="54" height="72" rx="5" fill="#000" opacity=".45" filter="url(#b4)"/>'
+          '<rect x="231" y="700" width="54" height="72" rx="5" fill="#eef0f0"/><rect x="231" y="700" width="54" height="13" rx="5" fill="#2f62a8"/>'
+          '<rect x="237" y="718" width="22" height="27" rx="2" fill="#a9bccf"/>'
+          + ell(248, 728, 5, 6, "#dba385") + path("M 242,728 C 241,718 255,718 254,728 C 252,723 244,723 242,728 Z", "#853c21") + path("M 239,745 C 240,736 256,736 257,745 Z", "#2b3a5a")
+          + "".join(f'<rect x="264" y="{y}" width="{w}" height="3" rx="1" fill="#7c8593"/>' for y, w in ((720, 16), (727, 12), (734, 15)))
+          + "".join(f'<rect x="{238+k*3}" y="753" width="{1+k%3*.6}" height="12" fill="#39404c"/>' for k in range(14))
+          + path("M 231,700 L 268,700 L 244,772 L 231,772 Z", "#fff", .25) + "</g>")
+    for d, cid, s in ((left, "jl", -1), (right, "jr", 1)):
+        X = lambda v: f(CX + s * v)
+        b = '<rect width="612" height="980" fill="url(#knit)"/>'
+        b += cable(CX + s * 140, 446, 980, dark, light, s * .03) + cable(CX + s * 186, 470, 980, dark, light, s * .03)
+        b += folds(r, [(f"M {X(158)},486 C {X(150)},540 {X(148)},590 {X(162)},650", 14, .6), (f"M {X(204)},640 C {X(184)},664 {X(160)},664 {X(138)},654", 9, .55),
+                       (f"M {X(120)},470 C {X(126)},540 {X(122)},600 {X(130)},680", 12, .4), (f"M {X(204)},760 C {X(180)},780 {X(150)},780 {X(124)},764", 10, .5)], dark, light)
+        # armhole seam
+        b += path(f"M {X(156)},462 C {X(140)},520 {X(140)},600 {X(150)},680", stroke=dark, sw=3, op=.55, blur=1)
+        o += path(d, base) + shade_garment(cid, d, c, b)
+        # ribbed button band
+        band = [(CX + s * a, y) for a, y in ((56, 430), (84, 496), (104, 570), (110, 650), (108, 780), (94, 980))]
+        sp = spline(band, 10)
+        o += path(ribbon(sp, lambda t: 10), "#000", .4, 4, extra=f'transform="translate({-s*4} 4)"')
+        o += path(ribbon(sp, lambda t: 9.5), mix(base, dark, .12), stroke=mix(dark, "#3a2c20", .3), sw=1.2)
+        for i in range(0, len(sp) - 1):
+            (x0, y0), (x1, y1) = sp[i], sp[i + 1]
+            for h in (0, .33, .66):
+                x, y = x0 + (x1 - x0) * h, y0 + (y1 - y0) * h
+                o += path(f"M {f(x-8)},{f(y+s*2)} L {f(x+8)},{f(y-s*2)}", stroke=dark, sw=1.5, op=.5)
+        for i in (18, 29, 38, 46):
+            x, y = sp[i]
+            if s > 0:
+                o += ell(x + .8, y + 1.6, 6, 6, "#3a2818", .6, 1) + ell(x, y, 5.6, 5.6, "#7b5536") + ell(x - 1.4, y - 1.6, 3, 2.4, "#b98a5e", .8, 1)
+                o += "".join(ell(x + a, y + q, .8, .8, "#2c1c10") for a in (-1.5, 1.5) for q in (-1.5, 1.5))
+            else:
+                o += path(f"M {f(x-5)},{f(y)} L {f(x+5)},{f(y)}", stroke="#4d3a28", sw=2.2, op=.8)
+        o += clip(cid + "b", ribbon(sp, lambda t: 11), '<rect width="612" height="980" fill="url(#side)"/><rect width="612" height="980" fill="url(#fall)"/>')
+        o += path(d, stroke=mix(dark, "#3a2c20", .4), sw=1.4, op=.6)
+    o += tail
+    # cup held in both hands
+    cup = "M 272,770 L 340,770 L 331,886 L 281,886 Z"
+    o += path(cup, "#000", .5, 8, extra='transform="translate(0 10)"') + path(cup, "#efe7d8")
+    o += clip("cup", cup, path("M 268,800 L 344,800 L 339,850 L 273,850 Z", "#8d5f3c") + "".join(path(f"M {270+k*5},800 L {271.5+k*4.8:.1f},850", stroke="#6a4327", sw=1.4, op=.7) for k in range(15))
+              + path("M 334,765 L 326,890", stroke="#3c2a20", sw=22, op=.5, blur=8) + path("M 284,772 L 290,884", stroke="#fff", sw=6, op=.5, blur=2))
+    o += '<rect x="266" y="758" width="80" height="14" rx="5" fill="#4a3a32"/><rect x="272" y="750" width="68" height="11" rx="5" fill="#5d4a40"/>' + path("M 276,753 L 312,753", stroke="#c9b3a2", sw=2, op=.6, blur=1)
+    for s in (-1, 1):
+        X = lambda v: CX + s * v
+        sl = f"M {f(X(210))},980 C {f(X(206))},930 {f(X(150))},880 {f(X(66))},798 C {f(X(52))},806 {f(X(44))},850 {f(X(52))},872 C {f(X(76))},910 {f(X(96))},950 {f(X(108))},980 Z"
+        for k in range(4):   # fingers wrapped around the cup
+            y = 800 + k * 16
+            o += finger(c, [(X(60), y + 8), (X(38), y + 1), (X(12 + (k == 3) * 6 + (k == 0) * 2), y + 3)], 8.4, 6.8, "#c98078")
+        o += finger(c, [(X(62), 812), (X(48), 792), (X(27), 780)], 9.4, 7, "#c98078")
+        o += path(sl, "#000", .5, 8, extra='transform="translate(0 6)"') + path(sl, base)
+        o += shade_garment(f"sl{s+1}", sl, c, '<rect width="612" height="980" fill="url(#knit)"/>' + path(f"M {f(X(52))},872 L {f(X(108))},980", stroke=dark, sw=34, op=.55, blur=8) + folds(r, [
+            (f"M {f(X(84))},812 C {f(X(92))},846 {f(X(86))},876 {f(X(72))},900", 8, .7), (f"M {f(X(124))},850 C {f(X(134))},890 {f(X(120))},930 {f(X(104))},960", 10, .6)], dark, light))
+        for k in range(9):   # ribbed cuff
+            o += path(f"M {f(X(54+k*.4))},{808+k*7} L {f(X(76+k*.6))},{818+k*8}", stroke=dark, sw=2, op=.6)
+        o += path(sl, stroke=mix(dark, "#3a2c20", .4), sw=1.3, op=.6)
+    return o
 
 
 # ---------------------------------------------------------------- assemble
+def defs(c):
+    L = c["light"]
+    blurs = "".join(f'<filter id="b{n}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="{s}"/></filter>'
+                    .replace('x="-60%" y="-60%" width="220%" height="220%"', 'filterUnits="userSpaceOnUse" x="-40" y="-40" width="692" height="1060"')
+                    for n, s in ((1, .8), (2, 1.8), (4, 4), (8, 8), (14, 14)))
+    a, b = ("0", "1") if L > 0 else ("1", "0")
+    return f'''<defs>{blurs}
+<radialGradient id="iris" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="{c["iris_hi"]}"/><stop offset=".45" stop-color="{c["iris"]}"/><stop offset="1" stop-color="{c["iris_dark"]}"/></radialGradient>
+<linearGradient id="side" gradientUnits="userSpaceOnUse" x1="{90 if L>0 else 522}" y1="0" x2="{522 if L>0 else 90}" y2="0">
+ <stop offset="0" stop-color="#101a3c" stop-opacity=".5"/><stop offset=".5" stop-color="#101a3c" stop-opacity=".14"/><stop offset=".72" stop-color="{RIM}" stop-opacity="0"/><stop offset="1" stop-color="{RIM}" stop-opacity=".22"/></linearGradient>
+<linearGradient id="fall" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#05060c" stop-opacity="0"/><stop offset="1" stop-color="#05060c" stop-opacity=".6"/></linearGradient>
+<pattern id="twill" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="1.1" height="3" fill="#10140a" opacity=".32"/></pattern>
+<pattern id="jersey" width="2.4" height="3" patternUnits="userSpaceOnUse"><rect width=".8" height="3" fill="#000" opacity=".35"/></pattern>
+<pattern id="knit" width="7" height="6.4" patternUnits="userSpaceOnUse"><path d="M .4,.4 L 3.5,4.6 L 6.6,.4" fill="none" stroke="#8d765c" stroke-width="1.3" opacity=".5"/><path d="M .4,2.2 L 3.5,6.4 L 6.6,2.2" fill="none" stroke="#fffaf0" stroke-width="1" opacity=".6"/></pattern>
+<filter id="rim" filterUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}" color-interpolation-filters="sRGB">
+ <feOffset in="SourceAlpha" dx="{-3*L}" dy="2" result="o"/><feComposite in="SourceAlpha" in2="o" operator="out"/><feGaussianBlur stdDeviation="1.1" result="e"/>
+ <feFlood flood-color="{RIM}" flood-opacity=".7"/><feComposite in2="e" operator="in"/><feComposite in2="SourceAlpha" operator="in" result="warm"/>
+ <feOffset in="SourceAlpha" dx="{3*L}" dy="1.5" result="o2"/><feComposite in="SourceAlpha" in2="o2" operator="out"/><feGaussianBlur stdDeviation="2" result="e2"/>
+ <feFlood flood-color="#6f8fe0" flood-opacity=".28"/><feComposite in2="e2" operator="in"/><feComposite in2="SourceAlpha" operator="in" result="cool"/>
+ <feBlend in="warm" in2="SourceGraphic" mode="screen" result="s1"/><feBlend in="cool" in2="s1" mode="screen"/>
+</filter></defs>'''
+
+
 def character_svg(c, expr):
     p = EXPR[expr]
-    hair_back, hair_front, hair_extra = (maya_hair() if c["id"] == "maya" else dana_hair())
-    outfit = maya_outfit(c) if c["id"] == "maya" else dana_outfit(c)
-
-    sil = [TORSO, NECK, FACE, hair_back] + hair_front + hair_extra
-    clip = "".join(f'<path d="{d}"/>' for d in sil)
-    # Rim light from the sodium lamp on one side, cool fill on the other, darker toward the waist.
-    rim_x1, rim_x2 = ("0", "1") if c["rim_side"] > 0 else ("1", "0")
-
+    finger.k = 0
+    maya = c["id"] == "maya"
+    back, front, tail, fringe = (maya_hair if maya else dana_hair)(c)
+    outfit = maya_outfit(c) if maya else dana_outfit(c, tail)
+    turn = f'transform="rotate({p["tilt"]} 306 400)"'
+    ear_ring = ""
+    col, edge = ("#2f3622", "#1a1e12") if maya else ("#a8977c", "#6f5c46")
+    collar_back = path("M 254,412 C 276,400 336,400 358,412 L 376,452 L 236,452 Z" if maya
+                       else "M 246,432 C 262,412 350,412 366,432 L 376,452 L 236,452 Z", col, stroke=edge, sw=1.4)
+    ear_top = ""
+    if maya:
+        ear_ring = ('<g fill="none"><circle cx="243" cy="352" r="7" stroke="#5b606c" stroke-width="3"/>'
+                    '<circle cx="243" cy="352" r="7" stroke="#e3e7ee" stroke-width="1.6"/></g>')
+    else:   # Dana's hair is tucked behind her ears
+        slabs, front = front
+        ear_top = slabs + ears(c)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">
-<defs>
-  <clipPath id="sil">{clip}</clipPath>
-  <linearGradient id="rim" x1="{rim_x1}" y1="0" x2="{rim_x2}" y2="0">
-    <stop offset="0" stop-color="#1a2a55" stop-opacity="0.28"/>
-    <stop offset="0.45" stop-color="#1a2a55" stop-opacity="0"/>
-    <stop offset="0.82" stop-color="{c["rim"]}" stop-opacity="0"/>
-    <stop offset="1" stop-color="{c["rim"]}" stop-opacity="0.38"/>
-  </linearGradient>
-  <linearGradient id="fall" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0.55" stop-color="#05060c" stop-opacity="0"/>
-    <stop offset="1" stop-color="#05060c" stop-opacity="0.55"/>
-  </linearGradient>
-  <radialGradient id="bustHi" cx="0.45" cy="0.4" r="0.6">
-    <stop offset="0" stop-color="#ffffff" stop-opacity="0.13"/>
-    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-  </radialGradient>
-  <linearGradient id="hairsheen" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="{c["hair_hi"]}"/>
-    <stop offset="0.6" stop-color="{c["hair"]}"/>
-  </linearGradient>
-</defs>
-<g>
-  <path d="{hair_back}" fill="{c["hair"]}"/>
-  {"".join(f'<path d="{d}" fill="url(#hairsheen)"/>' for d in hair_extra)}
-  <path d="{NECK}" fill="{c["skin"]}"/>
-  <path d="M 278,360 L 334,360 L 336,400 Q 306,418 276,400 Z" fill="{c["skin_shadow"]}" opacity="0.55"/>
-  {outfit}
-  <ellipse cx="238" cy="304" rx="11" ry="20" fill="{c["skin"]}"/>
-  <ellipse cx="374" cy="304" rx="11" ry="20" fill="{c["skin"]}"/>
-  <path d="{FACE}" fill="{c["skin"]}"/>
-  <path d="M 238,282 C 238,330 256,376 296,398 C 262,394 240,350 238,282 Z" fill="{c["skin_shadow"]}" opacity="0.25"/>
-  {face(p, c)}
-  {"".join(f'<path d="{d}" fill="url(#hairsheen)"/>' for d in hair_front)}
-  <g clip-path="url(#sil)">
-    <rect width="{W}" height="{H}" fill="url(#rim)"/>
-    <rect width="{W}" height="{H}" fill="url(#fall)"/>
-  </g>
-</g>
-</svg>'''
+{defs(c)}
+<g filter="url(#rim)">
+<g {turn}>{back}</g>
+{collar_back}
+{neck(c, VNECK)}
+{outfit}
+<g {turn}>{ears(c) if maya else ""}{face(p, c, fringe)}{ear_top}{front}{ear_ring}</g>
+</g></svg>'''
 
 
 def main():
@@ -307,9 +819,9 @@ def main():
     os.makedirs(out, exist_ok=True)
     for c in (MAYA, DANA):
         for e in EXPR:
-            with open(os.path.join(out, f'{c["id"]}_{e}.svg'), "w") as f:
-                f.write(character_svg(c, e))
-    print(f"wrote {2*len(EXPR)} svgs to {out}")
+            with open(os.path.join(out, f'{c["id"]}_{e}.svg'), "w") as fh:
+                fh.write(character_svg(c, e))
+    print(f"wrote {2 * len(EXPR)} svgs to {out}")
 
 
 if __name__ == "__main__":
