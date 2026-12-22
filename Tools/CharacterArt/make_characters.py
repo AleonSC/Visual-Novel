@@ -57,7 +57,6 @@ EXPR = {
     "pack":       dict(lid=0.55, low=0, gaze=(4, 7), brow=(0, 0, 1), blush=0.05, tilt=3,
                        mouth=dict(w=19, l=0.5, r=0.5, open=0)),
 }
-ACTION_EXPR = ("drag", "light", "pack")
 
 # ---------------------------------------------------------------- characters
 # light: +1 = the lamp is on image-right (Maya stands left, facing it), -1 = image-left
@@ -699,6 +698,8 @@ def smoking_hand(c, nail, held="cig"):
     o += path(hand_d("M 690,558 C 698,570 706,630 720,690 C 740,790 780,950 815,1120 M 455,682 C 466,686 474,720 482,752 C 510,860 540,980 590,1120"), stroke=line, sw=1.2, op=.85)
     if held == "pack":
         o += pack()
+    if ACT:
+        o = f'<g transform="{ACT["hand"]}">{o}</g>'
     if c["light"] < 0:
         o = f'<g transform="translate({W} 0) scale(-1 1)">{o}</g>'
     return o
@@ -733,30 +734,54 @@ def pack():
 # The current action pose (None = normal sprites). Set by character_svg.
 ACT = None
 
+# The raised arm, image-right side, as (v, y) with v measured out from the centre line.
+SHOULDER = (156, 530)            # where the moving upper arm leaves the shoulder
+REST_E, REST_W = (184, 784), (178, 646)   # elbow and wrist of the normal smoking pose
+_P0 = (CX + REST_W[0], REST_W[1])
+_DIR0 = math.atan2(646 - 696, 178 - 186)
 
-def act_transform(c, target_from, target_to, angle):
-    """SVG transform moving the raised forearm + hand rigidly so target_from lands on target_to,
-    turned by angle (degrees). Worked out for the image-right arm and mirrored for the other side."""
-    (fx, fy), (tx, ty) = target_from, target_to
-    t = f"translate({f(tx)} {f(ty)}) rotate({angle}) translate({f(-fx)} {f(-fy)})"
-    if c["light"] < 0:
-        t = f"translate({W} 0) scale(-1 1) {t} translate({W} 0) scale(-1 1)"
-    return t
+
+def hand_xform(E, W, bend):
+    """(svg transform, point mapper) that carries the smoking hand from the rest pose onto a forearm E -> W."""
+    rot = math.degrees(math.atan2(W[1] - E[1], W[0] - E[0]) - _DIR0) + bend
+    wx, wy = CX + W[0], W[1]
+    t = f"translate({f(wx)} {f(wy)}) rotate({f(rot)}) translate({f(-_P0[0])} {f(-_P0[1])})"
+    a = math.radians(rot)
+
+    def mp(pt):
+        x, y = pt[0] - _P0[0], pt[1] - _P0[1]
+        return (wx + x * math.cos(a) - y * math.sin(a), wy + x * math.sin(a) + y * math.cos(a))
+    return t, mp
+
+
+def act_arm(s):
+    """Upper arm, forearm and cuff ends for the current action frame (side s)."""
+    E, W = ACT["E"], ACT["W"]
+    m1 = ((SHOULDER[0] + E[0]) / 2 + 6, (SHOULDER[1] + E[1]) / 2)
+    ua = forearm(s, [SHOULDER, m1, E], 30, 27)
+    mid = ((E[0] + W[0]) / 2, (E[1] + W[1]) / 2)
+    fa = forearm(s, [E, mid, W], 29, 20)
+    dx, dy = W[0] - E[0], W[1] - E[1]
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    cuff_a = (W[0] - ux * 22, W[1] - uy * 22)
+    cuff_b = (W[0] + ux * 10, W[1] + uy * 10)
+    return ua, fa, cuff_a, cuff_b
 
 
 def act_open(raised):
-    return f'<!--ACT--><g transform="{ACT["t"]}">' if ACT and raised else ""
+    return "<!--ACT-->" if ACT and raised else ""
 
 
 def act_close(raised):
-    return "</g><!--/ACT-->" if ACT and raised else ""
+    return "<!--/ACT-->" if ACT and raised else ""
 
 
 def arm_clip(raised, body):
-    """With the forearm moved, the raised side's upper arm stops at the new elbow."""
+    """With the arm moving, the raised side keeps only the top of its shoulder; act_arm draws the rest."""
     if not (ACT and raised):
         return body
-    return f'<clipPath id="uacut"><rect x="0" y="0" width="{W}" height="{ACT["cut"]}"/></clipPath><g clip-path="url(#uacut)">{body}</g>'
+    return f'<clipPath id="uacut"><rect x="0" y="0" width="{W}" height="560"/></clipPath><g clip-path="url(#uacut)">{body}</g>'
 
 
 def folds(rng, lines, dark, light):
@@ -879,13 +904,19 @@ def maya_outfit(c, smoking):
         o += stitches(f"M {X(118)},458 C {X(127)},496 {X(132)},540 {X(135)},580", hi, .6)
         if raised:
             o += act_open(raised)
-            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
-            o += clip("fash", ua, path(fa, "#000", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
-            o += smoking_hand(c, "#8c3f49", ACT["held"] if ACT else "cig")
-            fo = folds(r, [(f"M {X(140)},676 C {X(156)},690 {X(174)},690 {X(192)},672", 7, .7), (f"M {X(146)},712 C {X(162)},728 {X(184)},726 {X(206)},706", 8, .8),
-                           (f"M {X(150)},744 C {X(168)},754 {X(188)},752 {X(208)},738", 7, .6)], dark, light)
-            fo += path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
-            cf = cuff_shape(s, (181, 668), (175, 636), 21.5)
+            if ACT:
+                ua2, fa, ca, cb = act_arm(s)
+                o += path(ua2, base) + shade_garment(f"ub{s+1}", ua2, c, path(ua2, stroke=dark, sw=18, op=.35, blur=8, extra=f'transform="translate({-s*8} 0)"') + tw) + path(ua2, stroke=dark, sw=1.4, op=.75)
+                o += clip("fash", ua2, path(fa, "#000", .5, 8, extra=f'transform="translate({-s*3} 5)"'))
+                fo = path(fa, stroke=dark, sw=16, op=.35, blur=8, extra=f'transform="translate({-s*6} 0)"')
+                cf = cuff_shape(s, ca, cb, 21.5)
+            else:
+                fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
+                o += clip("fash", ua, path(fa, "#000", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
+                fo = folds(r, [(f"M {X(140)},676 C {X(156)},690 {X(174)},690 {X(192)},672", 7, .7), (f"M {X(146)},712 C {X(162)},728 {X(184)},726 {X(206)},706", 8, .8),
+                               (f"M {X(150)},744 C {X(168)},754 {X(188)},752 {X(208)},738", 7, .6)], dark, light)
+                fo += path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
+                cf = cuff_shape(s, (181, 668), (175, 636), 21.5)
         else:   # hand in the jacket pocket
             fa = forearm(s, [(172, 694), (172, 738), (160, 810), (138, 890), (132, 915)], 27, 21)
             fo = folds(r, [(f"M {X(146)},752 C {X(162)},764 {X(180)},762 {X(200)},748", 8, .75), (f"M {X(140)},790 C {X(156)},806 {X(172)},804 {X(190)},790", 7, .6),
@@ -894,6 +925,8 @@ def maya_outfit(c, smoking):
             cf = cuff_shape(s, (145, 866), (136, 896), 24)
         o += path(fa, mix(base, light, .06)) + shade_garment(f"fa{s+1}", fa, c, fo + tw) + path(fa, stroke=dark, sw=1.3, op=.7)
         o += path(cf, mix(base, light, .2), stroke=dark, sw=1.5)
+        if raised:
+            o += smoking_hand(c, "#8c3f49", ACT["held"] if ACT else "cig")
         o += act_close(raised)
         if not raised:
             pk = f"M {X(104)},892 L {X(168)},904 L {X(172)},980 L {X(102)},980 Z"
@@ -983,12 +1016,17 @@ def dana_outfit(c, tail, smoking):
         o += arm_clip(raised, path(ua, base) + shade_garment(f"ua{s+1}", ua, c, fo) + path(ua, stroke=line, sw=1.4, op=.7))
         if raised:
             o += act_open(raised)
-            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
-            o += clip("fash", ua, path(fa, "#2a1c10", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
-            o += smoking_hand(c, "#c98078", ACT["held"] if ACT else "cig")
-            fo = kn + path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
-            fo += folds(r, [(f"M {X(140)},682 C {X(156)},696 {X(174)},696 {X(194)},680", 7, .5), (f"M {X(148)},724 C {X(166)},738 {X(186)},736 {X(206)},718", 8, .6)], dark, light)
-            a, b = (182, 674), (175, 636)
+            if ACT:
+                ua2, fa, a, b = act_arm(s)
+                o += path(ua2, base) + shade_garment(f"ub{s+1}", ua2, c, kn + path(ua2, stroke=dark, sw=18, op=.4, blur=8, extra=f'transform="translate({-s*8} 0)"')) + path(ua2, stroke=line, sw=1.4, op=.7)
+                o += clip("fash", ua2, path(fa, "#2a1c10", .5, 8, extra=f'transform="translate({-s*3} 5)"'))
+                fo = kn + path(fa, stroke=dark, sw=16, op=.4, blur=8, extra=f'transform="translate({-s*6} 0)"')
+            else:
+                fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
+                o += clip("fash", ua, path(fa, "#2a1c10", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
+                fo = kn + path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
+                fo += folds(r, [(f"M {X(140)},682 C {X(156)},696 {X(174)},696 {X(194)},680", 7, .5), (f"M {X(148)},724 C {X(166)},738 {X(186)},736 {X(206)},718", 8, .6)], dark, light)
+                a, b = (182, 674), (175, 636)
         else:
             sk, line2 = c["skin"], mix(c["shade"], c["deep"], .45)
             Q = lambda v: CX + s * v
@@ -1020,6 +1058,8 @@ def dana_outfit(c, tail, smoking):
             ox, oy = -dy / m * w * k / 5, dx / m * w * k / 5
             o += path(f"M {X(a[0]+ox)},{f(a[1]+oy)} L {X(b[0]+ox)},{f(b[1]+oy)}", stroke=dark, sw=1.8, op=.55)
         o += clip(f"cf{s+1}", cf, '<rect width="612" height="980" fill="url(#side)"/><rect width="612" height="980" fill="url(#fall)"/>')
+        if raised:
+            o += smoking_hand(c, "#c98078", ACT["held"] if ACT else "cig")
         o += act_close(raised)
     return o
 
@@ -1136,9 +1176,17 @@ def beach_outfit(c, tail, smoking):
                        + ell(CX + s * 150, 476, 24, 14, c["light_skin"], .45 if lit else .2, 8)))   # top of the shoulder
         if raised:
             o += act_open(raised)
-            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 24, 17)
-            o += clip("fash", ua, path(fa, "#000", .5, 8, extra=f'transform="translate({-s*3} 5)"'))
-            o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(176)},660 C {X(184)},710 {X(190)},750 {X(188)},790", stroke=c["light_skin"], sw=7, op=.5, blur=4))
+            if ACT:
+                ua2, fa, _, _ = act_arm(s)
+                ua2 = forearm(s, [SHOULDER, ((SHOULDER[0] + ACT["E"][0]) / 2 + 6, (SHOULDER[1] + ACT["E"][1]) / 2), ACT["E"]], 26, 22)
+                fa = forearm(s, [ACT["E"], ((ACT["E"][0] + ACT["W"][0]) / 2, (ACT["E"][1] + ACT["W"][1]) / 2), ACT["W"]], 24, 17)
+                o += skin_limb(c, ua2, f"ub{s+1}", lit, path(ua2, stroke=c["shade"], sw=14, op=.45, blur=6, extra=f'transform="translate({-s*8} 0)"'))
+                o += clip("fash", ua2, path(fa, "#000", .45, 8, extra=f'transform="translate({-s*3} 5)"'))
+                o += skin_limb(c, fa, f"fa{s+1}", lit, path(fa, stroke=c["light_skin"], sw=6, op=.4, blur=4, extra=f'transform="translate({s*7} 0)"'))
+            else:
+                fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 24, 17)
+                o += clip("fash", ua, path(fa, "#000", .5, 8, extra=f'transform="translate({-s*3} 5)"'))
+                o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(176)},660 C {X(184)},710 {X(190)},750 {X(188)},790", stroke=c["light_skin"], sw=7, op=.5, blur=4))
             o += smoking_hand(c, c.get("nail", "#c98078"), ACT["held"] if ACT else "cig")
             o += act_close(raised)
         else:   # arm hanging relaxed, hand out of frame
@@ -1170,25 +1218,47 @@ def defs(c):
 </filter></defs>'''
 
 
-# Each action: which face, what the hand holds, where it goes (from-point, to-point in image-right
-# coordinates, turn in degrees), where the upper arm stops, and whether a cigarette hangs from the lips.
+# Each action: face, what the hand holds, the final elbow, and either the final wrist or a point of the
+# held thing that must land somewhere (the wrist is then solved for). Frames step from the rest pose.
 ACTIONS = {
-    "act_drag":  dict(expr="drag", held="cig", frm=FILTER_AT, to=(CX + 7, 366), angle=-24, cut=640, lips=False),
-    "act_light": dict(expr="light", held="lighter", frm=LIGHTER_TOP, to=(CX + 47, 414), angle=-6, cut=660, lips=True, front=True),
-    "act_pack":  dict(expr="pack", held="pack", frm=PACK_AT, to=(CX + 70, 566), angle=-28, cut=700, lips=False),
+    "drag":  dict(expr="drag", held="cig", E=(112, 604), aim=("filter", (12, 368)), bend=-12, front=True, frames=(.35, .7, 1)),
+    "light": dict(expr="light", held="lighter", E=(122, 646), aim=("lighter", (47, 410)), bend=4, lips=True, front=True, frames=(.5, 1)),
+    "pack":  dict(expr="pack", held="pack", E=(150, 700), aim=("pack", (72, 570)), bend=-24, frames=(.5, 1)),
+    "offer": dict(expr="soft", held="cig", E=(228, 700), W=(248, 590), bend=-38, frames=(.5, 1)),
+    "reach": dict(expr="soft", held="none", E=(228, 700), W=(248, 590), bend=-38, frames=(.5, 1)),
 }
+_AIM_FROM = {"filter": lambda: FILTER_AT, "lighter": lambda: LIGHTER_TOP, "pack": lambda: PACK_AT}
 
 
-def action_tip(name):
-    """Lit end of the cigarette in an action sprite (image-right coordinates), for the game's anchors."""
+def action_pose(name, t):
+    """Elbow, wrist and wrist bend at fraction t (0 = rest pose, 1 = the action)."""
     a = ACTIONS[name]
-    if name == "act_light":
-        return (CX + 47, 400)
-    if name != "act_drag":
+    E1, bend1 = a["E"], a["bend"]
+    if "W" in a:
+        W1 = a["W"]
+    else:   # find the wrist that puts the held point on the target
+        src, (tv, ty) = _AIM_FROM[a["aim"][0]](), a["aim"][1]
+        W1 = (tv - 40, ty + 60)
+        for _ in range(60):
+            _, mp = hand_xform(E1, W1, bend1)
+            px, py = mp(src)
+            W1 = (W1[0] + (CX + tv - px) * .6, W1[1] + (ty - py) * .6)
+    k = t * t * (3 - 2 * t)
+    lerp = lambda p, q: (p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k)
+    return lerp(REST_E, E1), lerp(REST_W, W1), bend1 * k
+
+
+def action_tip(name, t):
+    """Lit end of the cigarette in that frame, as (x from centre, y from bottom) on the image-right side."""
+    a = ACTIONS[name]
+    if name == "light":
+        return (47, H - 400)                  # the cigarette in the lips
+    if name not in ("drag", "offer", "reach"):   # reach: where the fingers will take it
         return None
-    (fx, fy), (tx, ty), th = a["frm"], a["to"], math.radians(a["angle"])
-    x, y = CIGARETTE_TIP[0] - fx, CIGARETTE_TIP[1] - fy
-    return (tx + x * math.cos(th) - y * math.sin(th), ty + x * math.sin(th) + y * math.cos(th))
+    E, W, bend = action_pose(name, t)
+    _, mp = hand_xform(E, W, bend)
+    x, y = mp(CIGARETTE_TIP)
+    return (round(x - CX, 1), round(H - y, 1))
 
 
 def character_svg(c, expr, pose="", beach=False):
@@ -1197,11 +1267,14 @@ def character_svg(c, expr, pose="", beach=False):
     lighter under a cigarette in the lips, or holding the pack."""
     global ACT
     ACT = None
-    if pose in ACTIONS:
-        a = ACTIONS[pose]
-        ACT = dict(t=act_transform(c, a["frm"], a["to"], a["angle"]), held=a["held"], cut=a["cut"], front=a.get("front", False))
-        expr = a["expr"]
-        pose = "lips" if a["lips"] else "smoke"
+    if pose.startswith("act_"):            # act_<name>_<frame>, frame counted from 1
+        _, name, k = pose.split("_")
+        a = ACTIONS[name]
+        t = a["frames"][int(k) - 1]
+        E, Wr, bend = action_pose(name, t)
+        ACT = dict(E=E, W=Wr, hand=hand_xform(E, Wr, bend)[0], held=a["held"], front=a.get("front", False))
+        expr = a["expr"] if t >= 1 else "neutral"
+        pose = "lips" if a.get("lips") else "smoke"
     smoking = pose == "smoke" or ACT is not None
     p = EXPR[expr]
     finger.k = 0
@@ -1255,19 +1328,21 @@ def main():
     os.makedirs(out, exist_ok=True)
     for c in (MAYA, DANA):
         for e in EXPR:
-            if e in ACTION_EXPR:
-                continue
             for pose in ("", "smoke", "lips") if c["id"] == "maya" else ("", "smoke"):
                 name = f'{c["id"]}_{e}{"_" + pose if pose else ""}.svg'
                 with open(os.path.join(out, name), "w") as fh:
                     fh.write(character_svg(c, e, pose, beach))
-        for act in ACTIONS:   # one sprite per smoking action
-            with open(os.path.join(out, f'{c["id"]}_{act}.svg'), "w") as fh:
-                fh.write(character_svg(c, "neutral", act, beach))
-    for act in ACTIONS:
-        tip = action_tip(act)
-        if tip:
-            print(f"{act} cigarette tip from bottom-centre: ({tip[0]-CX:.0f}, {H-tip[1]:.0f})")
+        for act, a in ACTIONS.items():   # a few frames per smoking action
+            for k in range(1, len(a["frames"]) + 1):
+                with open(os.path.join(out, f'{c["id"]}_act_{act}_{k}.svg'), "w") as fh:
+                    fh.write(character_svg(c, "neutral", f"act_{act}_{k}", beach))
+    # Where the lit end is in each frame, for the game (Build All Scenes reads Art/Characters/action_tips.txt):
+    # one line per action, "name x,y x,y ..." with "-" for a frame with no lit cigarette.
+    with open(os.path.join(out, "action_tips.txt"), "w") as fh:
+        for act, a in ACTIONS.items():
+            tips = [action_tip(act, t) for t in a["frames"]]
+            fh.write(act + " " + " ".join(f"{x},{y}" if (x, y) != (None, None) else "-" for x, y in
+                                          [(tp if tp else (None, None)) for tp in tips]) + "\n")
     print(f"wrote {len(os.listdir(out))} svgs to {out}")
 
 

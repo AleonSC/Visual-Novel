@@ -122,6 +122,13 @@ MAYA (amused): You're holding it like a pencil.
 DANA (laugh): I'm holding it like a professional.
 @ember maya
 NARRATOR: She hands it back. Maya doesn't wipe the filter.
+@puff maya
+MAYA (soft): Again?
+@ember dana
+@puff dana
+DANA (soft): Okay. That one wasn't terrible.
+@ember maya
+NARRATOR: They pass it back and forth without saying much, until it's mostly filter.
 -> n07_work
 
 === n06_stand

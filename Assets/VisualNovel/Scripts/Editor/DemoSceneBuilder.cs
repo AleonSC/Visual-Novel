@@ -361,13 +361,44 @@ namespace NightShift.EditorTools
         /// Updates every CharacterView in the open scene with the sprites in Art/Characters,
         /// without rebuilding the scene.
         /// </summary>
-        /// <summary>The pack / lighter / drag sprites ({id}_act_pack.png etc.), if they exist.</summary>
+        /// <summary>
+        /// The smoking action frames ({id}_act_{name}_{n}.png) and where the cigarette's lit end is in each
+        /// (Art/Characters/action_tips.txt, written by make_characters.py).
+        /// </summary>
         private static void AssignActionSprites(SerializedObject so, string id)
         {
-            foreach (var act in new[] { "pack", "light", "drag" })
+            string tipsPath = $"{Root}/Art/Characters/action_tips.txt";
+            if (!System.IO.File.Exists(tipsPath)) return;
+            var list = so.FindProperty("actions");
+            list.arraySize = 0;
+            foreach (var row in System.IO.File.ReadAllLines(tipsPath))
             {
-                var sprite = LoadCharacterSprite(id, "act_" + act);
-                if (sprite != null) so.FindProperty(act + "Sprite").objectReferenceValue = sprite;
+                var parts = row.Trim().Split(' ');
+                if (parts.Length < 2) continue;
+                var frames = new List<Sprite>();
+                var tips = new List<Vector2>();
+                for (int k = 1; k < parts.Length; k++)
+                {
+                    var sprite = LoadCharacterSprite(id, $"act_{parts[0]}_{k}");
+                    if (sprite == null) break;
+                    frames.Add(sprite);
+                    var xy = parts[k].Split(',');
+                    tips.Add(xy.Length == 2
+                        ? new Vector2(float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture))
+                        : Vector2.zero);
+                }
+                if (frames.Count == 0) continue;
+                list.arraySize++;
+                var e = list.GetArrayElementAtIndex(list.arraySize - 1);
+                e.FindPropertyRelative("name").stringValue = parts[0];
+                var fp = e.FindPropertyRelative("frames");
+                var tp = e.FindPropertyRelative("tips");
+                fp.arraySize = tp.arraySize = frames.Count;
+                for (int k = 0; k < frames.Count; k++)
+                {
+                    fp.GetArrayElementAtIndex(k).objectReferenceValue = frames[k];
+                    tp.GetArrayElementAtIndex(k).vector2Value = tips[k];
+                }
             }
         }
 

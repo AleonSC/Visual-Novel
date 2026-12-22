@@ -11,6 +11,16 @@ namespace NightShift.Stage
     /// <summary>Where a character has the cigarette.</summary>
     public enum CigarettePose { None, Hand, Lips }
 
+    /// <summary>A short smoking movement: frames from the normal pose to the action, and where the lit end is in each.</summary>
+    [Serializable]
+    public class SmokingAction
+    {
+        public string name;
+        public Sprite[] frames = new Sprite[0];
+        [Tooltip("Lit end of the cigarette in each frame, from the bottom-centre (0,0 = none).")]
+        public Vector2[] tips = new Vector2[0];
+    }
+
     [Serializable]
     public class CharacterExpression
     {
@@ -49,20 +59,20 @@ namespace NightShift.Stage
         [Tooltip("Lit end of the cigarette in the *_lips sprites, from the bottom-centre.")]
         [SerializeField] private Vector2 lipsCigaretteTip = new Vector2(47f, 580f);
 
-        [Header("Smoking actions (optional; whole-body sprites, any expression)")]
-        [Tooltip("Sliding a cigarette out of the pack.")] public Sprite packSprite;
-        [Tooltip("Lighter held up to a cigarette in the lips.")] public Sprite lightSprite;
-        [Tooltip("Cigarette brought up to the mouth for a drag.")] public Sprite dragSprite;
-        [Tooltip("Lit end of the cigarette in the drag sprite, from the bottom-centre.")]
-        [SerializeField] private Vector2 dragCigaretteTip = new Vector2(80f, 657f);
+        [Header("Smoking actions (optional): pack, light, drag, offer, reach")]
+        [SerializeField] private List<SmokingAction> actions = new List<SmokingAction>();
+        [SerializeField] private float actionFrameTime = 0.09f;
 
         [Header("Motion")]
         [SerializeField] private float slideDistance = 40f;
         [SerializeField] private float dimmedBrightness = 0.62f;
 
         private RectTransform rect;
-        private RectTransform lipsAnchor, dragAnchor;
+        private RectTransform tipAnchor;
         private Image ghost;
+        private SmokingAction current;
+        private int frame = -1;
+        private Coroutine actionRoutine;
         private Vector2 handBase, mouthBase;
         private float brightness = 1f, targetBrightness = 1f;
         private Color expressionTint = Color.white;
@@ -73,33 +83,73 @@ namespace NightShift.Stage
         public string CurrentPosition { get; private set; } = "center";
         public CigarettePose Cigarette { get; private set; }
 
-        /// <summary>The smoking action being shown ("pack", "light", "drag"), or "" for none.</summary>
-        public string Action { get; private set; } = "";
+        /// <summary>The smoking action being shown (or lowered), or "" for none.</summary>
+        public string Action => current != null ? current.name : "";
 
-        /// <summary>Where the lit end of the cigarette is in the current pose.</summary>
-        public RectTransform CigaretteAnchor
+        /// <summary>
+        /// Where the lit end of the cigarette is right now. One object per character that moves with the
+        /// pose and every action frame, so the ember just follows it.
+        /// </summary>
+        public RectTransform CigaretteAnchor => tipAnchor;
+
+        public bool HasAction(string action) => Find(action) != null;
+
+        private SmokingAction Find(string action) =>
+            string.IsNullOrEmpty(action) ? null : actions.Find(a => a.name == action && a.frames != null && a.frames.Length > 0 && a.frames[0] != null);
+
+        /// <summary>
+        /// Moves into a smoking action ("" = back to the normal pose), frame by frame; a different action
+        /// first lowers the current one. snap: jump straight to its last frame. Returns how long it takes.
+        /// </summary>
+        public float SetAction(string action, bool snap = false)
         {
-            get
+            var target = Find(action);
+            if (!string.IsNullOrEmpty(action) && target == null) return 0f;
+            if (target == current && (target == null || frame == target.frames.Length - 1)) return 0f;
+            if (actionRoutine != null) StopCoroutine(actionRoutine);
+            actionRoutine = null;
+            if (snap || !IsVisible || !isActiveAndEnabled)
             {
-                if (Action == "drag") return dragAnchor;
-                if (Action == "light") return lipsAnchor;
-                return Cigarette == CigarettePose.Lips && HasLipsArt ? lipsAnchor : handAnchor;
+                if (IsVisible && isActiveAndEnabled && ghost) StartFade(image.sprite);
+                current = target;
+                frame = target != null ? target.frames.Length - 1 : -1;
+                ApplyExpression(CurrentExpression);
+                return 0f;
             }
+            int steps = (current != null && current != target ? frame + 1 : 0) + (target != null ? target.frames.Length - (current == target ? frame + 1 : 0) : 0);
+            actionRoutine = StartCoroutine(PlayAction(target));
+            return steps * actionFrameTime;
         }
 
-        public bool HasAction(string action) => ActionSprite(action) != null;
-
-        private Sprite ActionSprite(string action) =>
-            action == "pack" ? packSprite : action == "light" ? lightSprite : action == "drag" ? dragSprite : null;
-
-        /// <summary>Shows a smoking action ("" goes back to the normal pose), with a quick crossfade.</summary>
-        public void SetAction(string action)
+        private IEnumerator PlayAction(SmokingAction target)
         {
-            action ??= "";
-            if (action == Action) return;
-            if (action != "" && !HasAction(action)) return;
-            if (ghost && IsVisible && isActiveAndEnabled) StartCoroutine(Crossfade(image.sprite));
-            Action = action;
+            var wait = new WaitForSeconds(actionFrameTime);
+            if (current != null && current != target)
+            {
+                for (int i = frame - 1; i >= -1; i--)   // lower it back to the normal pose
+                {
+                    ShowFrame(current, i);
+                    yield return wait;
+                }
+                current = null;
+                frame = -1;
+            }
+            if (target != null)
+            {
+                for (int i = current == target ? frame + 1 : 0; i < target.frames.Length; i++)
+                {
+                    ShowFrame(target, i);
+                    yield return wait;
+                }
+            }
+            actionRoutine = null;
+        }
+
+        private void ShowFrame(SmokingAction a, int i)
+        {
+            if (ghost) StartFade(image.sprite);
+            current = i >= 0 ? a : null;
+            frame = i;
             ApplyExpression(CurrentExpression);
         }
 
@@ -108,7 +158,7 @@ namespace NightShift.Stage
         {
             get
             {
-                if (Action != "" && HasAction(Action)) return true; // action sprites draw the cigarette
+                if (current != null) return true; // action frames draw the cigarette (or none)
                 var e = expressions.Find(x => x.name == CurrentExpression) ?? expressions.Find(x => x.name == "neutral");
                 return e != null && (e.smokingSprite != null || (Cigarette == CigarettePose.Lips && e.lipsSprite != null));
             }
@@ -121,14 +171,9 @@ namespace NightShift.Stage
             rect = (RectTransform)transform;
             if (handAnchor) handBase = handAnchor.anchoredPosition;
             if (mouthAnchor) mouthBase = mouthAnchor.anchoredPosition;
-            lipsAnchor = (RectTransform)new GameObject("LipsAnchor", typeof(RectTransform)).transform;
-            lipsAnchor.SetParent(transform, false);
-            lipsAnchor.anchorMin = lipsAnchor.anchorMax = new Vector2(0.5f, 0f);
-            lipsAnchor.anchoredPosition = lipsCigaretteTip;
-            dragAnchor = (RectTransform)new GameObject("DragAnchor", typeof(RectTransform)).transform;
-            dragAnchor.SetParent(transform, false);
-            dragAnchor.anchorMin = dragAnchor.anchorMax = new Vector2(0.5f, 0f);
-            dragAnchor.anchoredPosition = dragCigaretteTip;
+            tipAnchor = (RectTransform)new GameObject("CigaretteTip", typeof(RectTransform)).transform;
+            tipAnchor.SetParent(transform, false);
+            tipAnchor.anchorMin = tipAnchor.anchorMax = new Vector2(0.5f, 0f);
             // Old pose fading out on top of the new one when an action starts or ends.
             ghost = new GameObject("PoseCrossfade", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             var grt = ghost.rectTransform;
@@ -185,7 +230,10 @@ namespace NightShift.Stage
         public void ApplyInstant(bool visible, string position, string expression)
         {
             if (motion != null) StopCoroutine(motion);
-            Action = "";
+            if (actionRoutine != null) StopCoroutine(actionRoutine);
+            actionRoutine = null;
+            current = null;
+            frame = -1;
             if (ghost) ghost.enabled = false;
             ApplyExpression(string.IsNullOrEmpty(expression) ? "neutral" : expression);
             SetPosition(position);
@@ -205,15 +253,14 @@ namespace NightShift.Stage
             float side = CurrentPosition == "right" ? -1f : 1f;
             if (handAnchor) handAnchor.anchoredPosition = new Vector2(Mathf.Abs(handBase.x) * side, handBase.y);
             if (mouthAnchor) mouthAnchor.anchoredPosition = new Vector2(Mathf.Abs(mouthBase.x) * side, mouthBase.y);
-            if (lipsAnchor) lipsAnchor.anchoredPosition = new Vector2(Mathf.Abs(lipsCigaretteTip.x) * side, lipsCigaretteTip.y);
-            if (dragAnchor) dragAnchor.anchoredPosition = new Vector2(Mathf.Abs(dragCigaretteTip.x) * side, dragCigaretteTip.y);
+            PlaceTip();
         }
 
         private void ApplyExpression(string expression)
         {
             CurrentExpression = expression;
             var entry = expressions.Find(e => e.name == expression) ?? expressions.Find(e => e.name == "neutral");
-            Sprite art = ActionSprite(Action);
+            Sprite art = current != null && frame >= 0 ? current.frames[Mathf.Min(frame, current.frames.Length - 1)] : null;
             if (art == null && entry != null)
             {
                 if (Cigarette == CigarettePose.Lips) art = entry.lipsSprite;
@@ -221,6 +268,7 @@ namespace NightShift.Stage
                 if (art == null) art = entry.sprite;
             }
             image.sprite = art != null ? art : PlaceholderArt.Silhouette(placeholderHair);
+            PlaceTip();
             image.preserveAspect = true;
             expressionTint = entry != null ? entry.tint : Color.white;
             bool placeholder = art == null;
@@ -231,13 +279,36 @@ namespace NightShift.Stage
             }
         }
 
+        /// <summary>Puts the cigarette anchor on the lit end in the current pose / action frame.</summary>
+        private void PlaceTip()
+        {
+            if (!tipAnchor) return;
+            float side = CurrentPosition == "right" ? -1f : 1f;
+            Vector2 p;
+            if (current != null && frame >= 0 && frame < current.tips.Length && current.tips[frame] != Vector2.zero)
+                p = current.tips[frame];
+            else if (Cigarette == CigarettePose.Lips && HasLipsArt)
+                p = lipsCigaretteTip;
+            else
+                p = handAnchor ? new Vector2(Mathf.Abs(handAnchor.anchoredPosition.x), handAnchor.anchoredPosition.y) : lipsCigaretteTip;
+            tipAnchor.anchoredPosition = new Vector2(Mathf.Abs(p.x) * side, p.y);
+        }
+
+        private Coroutine fadeRoutine;
+
+        private void StartFade(Sprite from)
+        {
+            if (fadeRoutine != null) StopCoroutine(fadeRoutine);
+            fadeRoutine = StartCoroutine(Crossfade(from));
+        }
+
         private IEnumerator Crossfade(Sprite from)
         {
             if (from == null) yield break;
             ghost.sprite = from;
             ghost.enabled = true;
             // The image is mirrored for the right-hand side by the art itself, so the ghost needs no flip.
-            const float duration = 0.22f;
+            const float duration = 0.14f;
             for (float t = 0f; t < duration; t += Time.deltaTime)
             {
                 var c = image.color;

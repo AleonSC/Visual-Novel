@@ -127,7 +127,7 @@ namespace NightShift.Ambient
                 motion = StartCoroutine(LightRoutine());
                 return 1.5f;
             }
-            motion = StartCoroutine(GlideRoutine(transform.position));
+            motion = StartCoroutine(GlideRoutine(transform.position, targetStickAlpha));
             return handoffTime;
         }
 
@@ -163,9 +163,11 @@ namespace NightShift.Ambient
             motion = null;
         }
 
-        private IEnumerator GlideRoutine(Vector3 from)
+        private IEnumerator GlideRoutine(Vector3 from, float stickAfter)
         {
             gliding = true;
+            // The whole cigarette is seen crossing over, not just the ember.
+            stickAlpha = targetStickAlpha = 1f;
             if (smoke) smoke.SetTrail(true);
             for (float t = 0f; t < handoffTime; t += Time.deltaTime)
             {
@@ -176,6 +178,7 @@ namespace NightShift.Ambient
                 transform.position = p;
                 yield return null;
             }
+            stickAlpha = targetStickAlpha = stickAfter;
             gliding = false;
             motion = null;
         }
@@ -212,7 +215,13 @@ namespace NightShift.Ambient
         private void Update()
         {
             if (holder != null && !gliding)
-                transform.position = Vector3.Lerp(transform.position, Target(), 1f - Mathf.Exp(-6f * Time.deltaTime));
+            {
+                // Follow the tip smoothly as it drifts, but keep up when the pose changes (a hand moving frame to frame).
+                var target = Target();
+                transform.position = (target - transform.position).sqrMagnitude > 0.08f * 0.08f
+                    ? target
+                    : Vector3.Lerp(transform.position, target, 1f - Mathf.Exp(-6f * Time.deltaTime));
+            }
             visibility = Mathf.MoveTowards(visibility, targetVisibility, Time.deltaTime * 2.5f);
             stickAlpha = Mathf.MoveTowards(stickAlpha, targetStickAlpha, Time.deltaTime * 4f);
             Refresh();
