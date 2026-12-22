@@ -206,7 +206,7 @@ namespace NightShift.EditorTools
         // =================================================================
 
         /// <summary>Lit end of the cigarette in the *_smoke sprites, from the bottom-centre.</summary>
-        private static readonly Vector2 CigaretteTip = new Vector2(202f, 480f);
+        private static readonly Vector2 CigaretteTip = new Vector2(201f, 473f);
 
         private static CharacterView CreateCharacter(Transform parent, string id, string display,
             Color nameColor, Color body, PlaceholderArt.HairStyle hair)

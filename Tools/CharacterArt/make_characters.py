@@ -11,12 +11,12 @@ Every expression is drawn per pose: {id}_{expression}.png relaxed,
 {id}_{expression}_smoke.png with one hand raised holding the cigarette. The game shows
 the second set only while that character has the cigarette (@ember in the story script).
 
-Anchors the game relies on: lit end of the cigarette at (508, 500), mirrored to (104, 500)
-for Dana; (353, 400) when it hangs from the lips; mouths around (306, 364).
+Anchors the game relies on: lit end of the cigarette at CIGARETTE_TIP, mirrored for Dana; (353, 400) when it hangs from the lips; mouths around (306, 364).
 """
 import math
 import os
 import random
+import re
 import sys
 
 W, H = 612, 980
@@ -593,35 +593,92 @@ def creases(pts, at, w, col):
     return o
 
 
+# The raised hand is drawn from contours on a ~1000-unit sketch grid, then placed on the canvas.
+HAND_SCALE, HAND_TURN, HAND_WRIST = .137, math.radians(8), (CX + 176, 622)
+
+
+def hand_pt(x, y):
+    dx, dy = (x - 680) * HAND_SCALE, (y - 1000) * HAND_SCALE
+    k, q = math.cos(HAND_TURN), math.sin(HAND_TURN)
+    return HAND_WRIST[0] + dx * k - dy * q, HAND_WRIST[1] + dx * q + dy * k
+
+
+def hand_d(d):
+    return re.sub(r"(-?[\d.]+),(-?[\d.]+)", lambda m: "{:.2f},{:.2f}".format(*hand_pt(float(m[1]), float(m[2]))), d)
+
+
+HAND = {
+    "index": ("M 372,62 C 355,110 375,160 412,205 C 450,250 480,290 505,340 C 540,420 580,500 640,600 L 700,590 C 690,545 664,530 652,500 "
+              "C 632,430 612,350 585,300 C 560,262 520,215 490,165 C 465,125 430,85 402,56 C 390,44 376,48 372,62 Z"),
+    "middle": ("M 200,58 C 184,110 205,150 285,212 C 320,255 350,300 403,358 C 425,395 440,440 458,478 C 500,520 550,555 600,620 L 665,600 "
+               "C 600,500 550,430 522,345 C 480,300 430,245 392,190 C 350,150 300,115 255,82 C 235,64 210,42 200,58 Z"),
+    "thumb": ("M 165,405 C 175,380 215,382 245,400 C 300,440 360,560 420,660 C 470,730 520,880 640,1100 L 610,1100 C 470,1010 350,920 328,800 "
+              "C 322,740 320,700 300,660 C 250,610 205,540 185,500 C 165,460 160,430 165,405 Z"),
+    "ring": ("M 640,620 C 545,565 465,508 412,462 C 396,446 380,444 365,455 C 320,490 265,520 217,551 C 205,610 195,680 188,742 "
+             "C 198,768 228,762 243,738 C 246,700 251,665 259,637 C 300,602 340,572 375,547 C 420,567 470,602 560,680 Z"),
+    "pinky": ("M 580,640 C 490,612 425,570 375,545 C 340,570 300,605 258,636 C 250,690 246,740 245,780 C 260,802 298,788 311,752 "
+              "C 318,725 322,700 326,682 C 350,668 372,650 388,630 C 410,660 440,680 466,692 L 590,760 Z"),
+    "back": ("M 466,692 C 480,640 510,612 560,598 C 600,590 625,578 645,562 C 668,545 690,552 697,582 C 715,680 760,850 815,1120 L 590,1120 "
+             "C 530,960 505,830 466,692 Z"),
+}
+NAILS = {
+    "index": "M 361,8 C 354,40 364,72 390,88 C 408,99 428,103 441,98 C 428,70 398,34 361,8 Z",
+    "middle": "M 182,20 C 180,52 196,78 220,90 C 238,98 256,97 270,92 C 250,66 218,40 182,20 Z",
+    "thumb": "M 164,428 C 154,392 176,374 206,380 C 224,384 240,392 250,404 C 226,398 184,398 164,428 Z",
+    "ring": "M 191,706 C 184,740 180,768 173,796 C 204,790 236,768 245,722 C 230,734 204,732 191,706 Z",
+    "pinky": "M 246,744 C 245,778 243,804 239,832 C 274,824 304,796 314,740 C 298,760 264,766 246,744 Z",
+}
+CIGARETTE_TIP = hand_pt(742, 143)       # keep in step with CigaretteTip in DemoSceneBuilder.cs
+
+
 def smoking_hand(c, nail):
-    """Raised hand seen from the back, cigarette between index and middle finger.
-    Drawn for the image-right side; mirrored for a character lit from the left."""
-    m = dict(c, light=1)
+    """Raised hand seen from the back: cigarette held between long index and middle fingers,
+    ring and little fingers curled down, thumb behind. Drawn for the image-right side;
+    mirrored for a character lit from the left."""
     sk, sh, hi, deep = c["skin"], c["shade"], c["light_skin"], c["deep"]
-    line = mix(sh, deep, .45)
-    thumb = [(464, 632), (477, 616), (486, 599), (488, 582), (482, 568)]
-    pinky = [(440, 594), (432, 573), (430, 558), (437, 545)]
-    ring = [(449, 592), (444, 562), (445, 541), (453, 524)]
-    middle = [(459, 590), (458, 556), (462, 530), (471, 505)]
-    index = [(469, 592), (474, 562), (481, 538), (483, 514)]
-    o = finger(m, thumb, 9.5, 5.8)
-    o += finger(m, pinky, 6.9, 4.5, nail) + creases(pinky, (.62,), 5, line)
-    o += finger(m, ring, 7.7, 5, nail) + creases(ring, (.6,), 5.6, line)
-    o += finger(m, middle, 8, 5.2, nail) + creases(middle, (.58,), 6, line)
-    o += cigarette(452, 541, 508, 500)
-    o += finger(m, index, 8, 5.1, nail) + creases(index, (.58,), 6, line)
-    # back of the hand: melts into the fingers at the top, so the knuckles read as one form
-    back = ("M 431,570 C 430,588 437,604 443,618 L 444,652 L 474,652 L 473,628 C 477,614 479,596 479,570 Z")
-    b = [path("M 426,566 C 428,596 436,616 442,652 L 424,652 Z", sh, .7, 4), ell(465, 604, 9, 17, hi, .6, 8),
-         path("M 440,634 C 452,642 466,642 476,632 L 476,656 L 440,656 Z", sh, .5, 4)]
-    for x0, x1 in ((443, 450), (452, 455), (461, 461), (470, 466)):
-        b.append(path(f"M {x0+4},588 L {x1+2},616", stroke=sh, sw=2.6, op=.3, blur=2))
-        b.append(ell(x0 - 1, 580, 4.6, 5, hi, .5, 2))
-        b.append(ell(x0 + 1, 588, 5, 4, c["flush"], .1, 4))
-    o += (fade_mask("hf", 0, 570, 0, 590) + f'<g mask="url(#hf)">' + path(back, sk) + clip("palm", back, "".join(b))
-          + path("M 431,570 C 430,588 437,604 443,618 L 444,652", stroke=line, sw=1.2, op=.75)
-          + path("M 474,652 L 473,632", stroke=line, sw=1.2, op=.75)
-          + path("M 479,578 C 479,592 477,606 472,620", stroke=line, sw=1.2, op=.5) + "</g>")
+    line = mix(sh, deep, .6)
+    D = {k: hand_d(v) for k, v in HAND.items()}
+
+    def lit(d, w, op=.7):
+        return path(hand_d(d), stroke=hi, sw=w, op=op, blur=2)
+
+    def dark(d, w, op=.6, blur=2):
+        return path(hand_d(d), stroke=sh, sw=w, op=op, blur=blur)
+
+    def part(k, inside):
+        body = path(D[k], stroke=sh, sw=5, op=.5, blur=2) + inside
+        o = path(D[k], sk, stroke=line, sw=1.7) + clip("hd" + k, D[k], body)
+        if k in NAILS:
+            n = hand_d(NAILS[k])
+            o += path(n, nail, stroke=mix(nail, "#200810", .45), sw=.7)
+            o += clip("nl" + k, n, path(n, stroke="#fff", sw=1.5, op=.5, blur=1, extra='transform="translate(-1.2 .8)"'))
+        return o
+
+    # index, behind the cigarette
+    o = part("index", dark("M 380,150 C 450,250 500,330 600,540", 5) + lit("M 425,120 C 500,215 570,300 660,540", 3)
+             + path(hand_d("M 380,215 L 600,165"), stroke=deep, sw=8, op=.45, blur=2, extra='transform="translate(0 5)"'))
+    o += cigarette(*hand_pt(140, 300), *CIGARETTE_TIP, .34)
+    # middle finger crosses in front
+    o += part("middle", dark("M 200,120 C 300,240 400,350 460,490", 5) + lit("M 262,115 C 380,205 470,300 510,350 C 540,430 580,500 640,590", 3.4)
+              + path(hand_d("M 440,300 C 452,304 470,306 486,300 M 448,316 C 462,322 480,322 496,314"), stroke=line, sw=.8, op=.5))
+    # thumb runs up behind the curled fingers
+    o += part("thumb", dark("M 330,660 C 335,850 400,980 530,1120", 7) + lit("M 390,740 C 420,860 480,980 560,1110", 4)
+              + path(hand_d("M 190,560 C 260,520 330,480 400,450"), stroke=deep, sw=9, op=.4, blur=2)
+              + path(hand_d("M 250,800 C 330,740 400,700 460,690"), stroke=deep, sw=11, op=.5, blur=2))
+    o += part("pinky", dark("M 330,690 C 380,650 400,650 480,700", 6) + lit("M 500,630 C 440,610 400,580 372,580 C 335,600 300,635 282,660 C 275,700 270,730 270,745", 2.6)
+              + path(hand_d("M 258,640 C 300,605 340,575 375,548 C 420,570 470,600 540,640"), stroke=deep, sw=5, op=.4, blur=2))
+    o += part("ring", dark("M 262,640 C 300,605 340,575 375,550 C 420,570 470,600 540,640", 5) + lit("M 580,585 C 480,530 420,480 384,470 C 340,500 280,535 238,566 C 225,620 215,670 212,700", 3)
+              + path(hand_d("M 372,462 C 380,474 392,480 404,480"), stroke=line, sw=.8, op=.45))
+    # back of the hand: blurred over the finger roots so everything reads as one form
+    union = '<clipPath id="hdall">' + "".join(f'<path d="{D[k]}"/>' for k in ("index", "middle", "ring", "pinky", "back")) + "</clipPath>"
+    inside = (dark("M 460,680 C 500,830 530,960 590,1120", 9, .7) + lit("M 672,600 C 690,720 730,880 780,1090", 7, .75)
+              + dark("M 600,1040 C 660,1070 740,1070 800,1040", 8, .4, 4)
+              + "".join(dark(f"M {x0},{y0} C {x0+12},{y0+90} {x0+38},{y0+190} {x0+66},{y0+270}", 2.2, .32) for x0, y0 in ((556, 680), (614, 650), (662, 625)))
+              + "".join(ell(*hand_pt(x0, y0), 3.6, 3.2, hi, .6, 1) + ell(*hand_pt(x0 + 6, y0 + 34), 3.8, 3, c["flush"], .16, 2) for x0, y0 in ((536, 640), (596, 612), (656, 580)))
+              + path(hand_d("M 548,650 C 556,668 560,684 562,702 M 612,618 C 620,634 625,648 628,662 M 664,588 C 668,602 670,614 672,628"), stroke=line, sw=1, op=.55))
+    o += (path(hand_d("M 697,582 C 715,680 760,850 815,1120 M 466,692 C 505,830 530,960 590,1120"), stroke=line, sw=1.7)
+          + union + f'<g clip-path="url(#hdall)">{path(D["back"], sk, blur=2)}</g>' + clip("hdback", D["back"], path(D["back"], sk, 0) + inside))
+    o += path(hand_d("M 690,558 C 698,570 706,630 720,690 C 740,790 780,950 815,1120 M 455,682 C 466,686 474,720 482,752 C 510,860 540,980 590,1120"), stroke=line, sw=1.2, op=.85)
     if c["light"] < 0:
         o = f'<g transform="translate({W} 0) scale(-1 1)">{o}</g>'
     return o
@@ -746,13 +803,13 @@ def maya_outfit(c, smoking):
         o += path(ua, base) + shade_garment(f"ua{s+1}", ua, c, fo + tw) + path(ua, stroke=dark, sw=1.4, op=.75)
         o += stitches(f"M {X(118)},458 C {X(127)},496 {X(132)},540 {X(135)},580", hi, .6)
         if raised:
-            fa = forearm(s, [(172, 782), (177, 738), (170, 690), (156, 636)], 30, 22)
+            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
             o += clip("fash", ua, path(fa, "#000", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
             o += smoking_hand(c, "#8c3f49")
             fo = folds(r, [(f"M {X(140)},676 C {X(156)},690 {X(174)},690 {X(192)},672", 7, .7), (f"M {X(146)},712 C {X(162)},728 {X(184)},726 {X(206)},706", 8, .8),
                            (f"M {X(150)},744 C {X(168)},754 {X(188)},752 {X(208)},738", 7, .6)], dark, light)
             fo += path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
-            cf = cuff_shape(s, (161, 660), (154, 632), 22)
+            cf = cuff_shape(s, (181, 668), (175, 636), 21.5)
         else:   # hand in the jacket pocket
             fa = forearm(s, [(172, 694), (172, 738), (160, 810), (138, 890), (132, 915)], 27, 21)
             fo = folds(r, [(f"M {X(146)},752 C {X(162)},764 {X(180)},762 {X(200)},748", 8, .75), (f"M {X(140)},790 C {X(156)},806 {X(172)},804 {X(190)},790", 7, .6),
@@ -848,12 +905,12 @@ def dana_outfit(c, tail, smoking):
         fo += folds(r, [(f"M {X(136)},600 C {X(152)},616 {X(168)},618 {X(186)},604", 8, .35), (f"M {X(142)},694 C {X(158)},708 {X(176)},706 {X(196)},692", 8, .5)], dark, light)
         o += path(ua, base) + shade_garment(f"ua{s+1}", ua, c, fo) + path(ua, stroke=line, sw=1.4, op=.7)
         if raised:
-            fa = forearm(s, [(172, 782), (177, 738), (170, 690), (156, 636)], 30, 22)
+            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 30, 20)
             o += clip("fash", ua, path(fa, "#2a1c10", .6, 8, extra=f'transform="translate({-s*3} 5)"'))
             o += smoking_hand(c, "#c98078")
             fo = kn + path(f"M {X(130)},640 C {X(144)},700 {X(148)},740 {X(154)},770", stroke=dark, sw=16, op=.6, blur=4)
             fo += folds(r, [(f"M {X(140)},682 C {X(156)},696 {X(174)},696 {X(194)},680", 7, .5), (f"M {X(148)},724 C {X(166)},738 {X(186)},736 {X(206)},718", 8, .6)], dark, light)
-            a, b = (163, 668), (154, 632)
+            a, b = (182, 674), (175, 636)
         else:
             sk, line2 = c["skin"], mix(c["shade"], c["deep"], .45)
             Q = lambda v: CX + s * v
@@ -875,12 +932,12 @@ def dana_outfit(c, tail, smoking):
             fo += folds(r, [(f"M {X(168)},716 C {X(158)},738 {X(160)},760 {X(172)},784", 8, .6), (f"M {X(122)},770 C {X(120)},790 {X(126)},806 {X(138)},822", 7, .45)], dark, light)
             a, b = (88, 816), (56, 831)
         o += path(fa, base) + shade_garment(f"fa{s+1}", fa, c, fo) + path(fa, stroke=line, sw=1.3, op=.7)
-        cf = cuff_shape(s, a, b, 21 if raised else 28)
+        cf = cuff_shape(s, a, b, 21.5 if raised else 28)
         o += path(cf, mix(base, dark, .14), stroke=line, sw=1.4)
         # ribbing runs along the sleeve
         dx, dy = b[0] - a[0], b[1] - a[1]
         m = math.hypot(dx, dy)
-        w = 18 if raised else 25
+        w = 18.5 if raised else 25
         for k in range(-5, 6):
             ox, oy = -dy / m * w * k / 5, dx / m * w * k / 5
             o += path(f"M {X(a[0]+ox)},{f(a[1]+oy)} L {X(b[0]+ox)},{f(b[1]+oy)}", stroke=dark, sw=1.8, op=.55)
