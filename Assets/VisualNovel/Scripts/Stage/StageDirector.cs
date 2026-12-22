@@ -42,6 +42,8 @@ namespace NightShift.Stage
         [SerializeField] private float characterFade = 0.6f;
         [SerializeField] private float ambientFade = 2f;
 
+        private bool emberInLips;
+
         public string CurrentBackground { get; private set; } = "";
         public ScreenFader Fader => fader;
 
@@ -108,7 +110,7 @@ namespace NightShift.Stage
 
                 case StageCommandType.Ember:
                 {
-                    float seconds = SetEmberHolder(cmd.target, false);
+                    float seconds = SetEmberHolder(cmd.target, cmd.value == "lips", false);
                     return seconds > 0f ? WaitRoutine(seconds) : null;
                 }
 
@@ -147,15 +149,46 @@ namespace NightShift.Stage
 
         // ---------- cigarette ----------
 
-        /// <summary>Gives the cigarette to a character (or "off"). Returns how long its animation takes.</summary>
-        private float SetEmberHolder(string id, bool instant)
+        /// <summary>
+        /// Gives the cigarette to a character (or "off") and switches their sprite to the smoking pose.
+        /// Returns how long the ember's animation takes, so the story can wait for it.
+        /// </summary>
+        private float SetEmberHolder(string id, bool inLips, bool instant)
         {
-            if (!ember) return 0f;
-            if (string.IsNullOrEmpty(id) || id == "off") return ember.SetHolder("", null, 1f, instant);
-            var c = GetCharacterOrWarn(id);
-            // Point it toward the middle of the stage (at the other person).
-            float facing = c != null && c.CurrentPosition == "right" ? -1f : 1f;
-            return ember.SetHolder(id, c != null ? c.handAnchor : null, facing, instant);
+            emberInLips = inLips;
+            bool off = string.IsNullOrEmpty(id) || id == "off";
+            var c = off ? null : GetCharacterOrWarn(id);
+            var pose = inLips ? CigarettePose.Lips : CigarettePose.Hand;
+            string previous = ember ? ember.HolderId : "";
+            bool handoff = c != null && !string.IsNullOrEmpty(previous) && previous != id;
+
+            // Only whoever has the cigarette uses a smoking pose. On a handoff the receiver switches
+            // once the ember reaches them, so the cigarette never shows in two places.
+            foreach (var ch in characters)
+                if (ch != null && ch != c) ch.SetCigarette(CigarettePose.None);
+            if (c != null && !handoff) c.SetCigarette(pose);
+
+            if (!ember) { if (c != null) c.SetCigarette(pose); return 0f; }
+            if (c == null) return ember.SetHolder("", null, 1f, true, instant);
+
+            // Point it toward the middle of the stage (at the other person). Draw a stick only for
+            // characters whose art doesn't already show the cigarette.
+            float facing = c.CurrentPosition == "right" ? -1f : 1f;
+            // Moving it between hand and lips is a sprite swap, so the ember jumps with it.
+            bool samePerson = previous == id;
+            float seconds = ember.SetHolder(id, c.CigaretteAnchor, facing, !c.HasSmokingArt, instant || samePerson);
+            if (handoff)
+            {
+                if (seconds > 0f) StartCoroutine(PoseAfter(c, pose, seconds));
+                else c.SetCigarette(pose);
+            }
+            return seconds;
+        }
+
+        private static IEnumerator PoseAfter(CharacterView c, CigarettePose pose, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            c.SetCigarette(pose);
         }
 
         private IEnumerator PuffRoutine(string id)
@@ -184,7 +217,8 @@ namespace NightShift.Stage
             {
                 background = CurrentBackground,
                 ambient = ambient ? ambient.CurrentProfile : "",
-                emberHolder = ember ? ember.HolderId : ""
+                emberHolder = ember ? ember.HolderId : "",
+                emberInLips = emberInLips
             };
             foreach (var c in characters)
                 if (c != null)
@@ -202,7 +236,7 @@ namespace NightShift.Stage
             if (ambient && !string.IsNullOrEmpty(s.ambient)) ambient.SetProfile(s.ambient, 0.5f);
             foreach (var cs in s.characters)
                 GetCharacter(cs.id)?.ApplyInstant(cs.visible, cs.position, cs.expression);
-            SetEmberHolder(s.emberHolder, true);
+            SetEmberHolder(s.emberHolder, s.emberInLips, true);
             fader.HideTitle();
             fader.SetInstant(0f);
         }
@@ -214,7 +248,7 @@ namespace NightShift.Stage
             fader.HideTitle();
             fader.SetInstant(1f);
             foreach (var c in characters) c?.ApplyInstant(false, "center", "neutral");
-            SetEmberHolder("off", true);
+            SetEmberHolder("off", false, true);
             if (ambient) ambient.SetProfile("silent", 0f);
             CurrentBackground = "";
         }

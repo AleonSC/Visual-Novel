@@ -5,8 +5,9 @@ using UnityEngine;
 namespace NightShift.Ambient
 {
     /// <summary>
-    /// The cigarette: a paper stick held at the holder's hand anchor, pointing toward the other person,
-    /// with a glowing ember (hot core + halo) at its tip. Lighting it shows a lighter flame first; handing
+    /// The cigarette's lit end: a glowing ember (hot core + halo) that sits on the holder's cigarette anchor.
+    /// If the holder's sprite doesn't draw a cigarette, a paper stick is drawn behind the ember, pointing
+    /// toward the other person. Lighting it shows a lighter flame first; handing
     /// it over glides it between hands; a drag (Inhale) makes the tip flare. Drives the smoke trail.
     /// The stick, ember and flame are generated at runtime, so no art is needed.
     /// </summary>
@@ -48,12 +49,13 @@ namespace NightShift.Ambient
 
             stick = new GameObject("Stick").AddComponent<SpriteRenderer>();
             stick.transform.SetParent(pivot, false);
+            stick.transform.localPosition = new Vector3(-length, 0f, 0f); // filter end back, lit end at the anchor
             stick.sprite = PlaceholderArt.CigaretteStick(length);
             stick.sortingOrder = sortingOrder;
 
             tip = new GameObject("Tip").transform;
             tip.SetParent(pivot, false);
-            tip.localPosition = new Vector3(length, 0f, 0f);
+            tip.localPosition = Vector3.zero;
 
             if (core == null) core = CreateSprite("Core", 0.16f, 0.75f, sortingOrder + 2);
             if (halo == null) halo = CreateSprite("Halo", 1.2f, 0f, sortingOrder + 1);
@@ -73,7 +75,7 @@ namespace NightShift.Ambient
         /// over. Null/empty puts it out. <paramref name="facing"/> is +1 if it should point right, -1 for left.
         /// Returns how long the animation takes (0 when instant), so the story can wait for it.
         /// </summary>
-        public float SetHolder(string id, Transform anchor, float facing = 1f, bool instant = false)
+        public float SetHolder(string id, Transform anchor, float facing = 1f, bool drawStick = true, bool instant = false)
         {
             bool wasHidden = holder == null || targetVisibility <= 0f;
             bool sameHolder = !wasHidden && anchor == holder;
@@ -95,12 +97,13 @@ namespace NightShift.Ambient
 
             side = facing >= 0f ? 1f : -1f;
             ApplySide();
-            targetStickAlpha = 1f;
+            targetStickAlpha = drawStick ? 1f : 0f;
+            if (!drawStick) stickAlpha = 0f;
             if (instant || sameHolder || !isActiveAndEnabled)
             {
                 transform.position = Target();
                 visibility = targetVisibility = 1f;
-                stickAlpha = 1f;
+                stickAlpha = targetStickAlpha;
                 if (smoke) smoke.SetTrail(true);
                 return 0f;
             }

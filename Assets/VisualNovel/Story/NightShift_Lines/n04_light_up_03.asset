@@ -18,7 +18,7 @@ MonoBehaviour:
   text: "...Better."
   variants: []
   commands: []
-  next: {fileID: 11400000, guid: 519b95b2df9ef5a1b56475b9ccaec515, type: 2}
+  next: {fileID: 11400000, guid: f327b3a302b34612b4fb33cd0900b0ef, type: 2}
   choices: []
   routes: []
   endingTitle: ""

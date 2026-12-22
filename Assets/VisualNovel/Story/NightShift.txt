@@ -81,10 +81,11 @@ MAYA (neutral): Don't tell anyone. They'll put a vending machine in it.
 NARRATOR: Maya shakes a cigarette loose and cups her hand around the lighter.
 @sfx lighter
 @wait 0.6
-@ember maya
+@ember maya lips
 @puff maya
 NARRATOR: The tip flares orange. She lets the smoke out slowly, up toward the lamp, like she's giving it back.
 MAYA (soft): ...Better.
+NARRATOR: She leaves it there, hanging from the corner of her mouth, and puts her hands back in her pockets. For a while neither of them says anything.
 
 
 // ---------------------------------------------------------------------
@@ -92,6 +93,9 @@ MAYA (soft): ...Better.
 // ---------------------------------------------------------------------
 === n05_hesitate
 NARRATOR: Dana leans against the wall beside her. Not quite touching. Her eyes keep drifting to the ember.
+// She finally takes it out of her mouth to speak.
+@ember maya hand
+@wait 0.8
 MAYA (smirk): You're staring.
 DANA (shy): I'm not. I'm... observing.
 DANA (curious): My dad smoked. I used to like the smell of it on his jacket. Is that weird?

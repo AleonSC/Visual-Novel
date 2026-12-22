@@ -9,12 +9,16 @@ const { chromium } = require('playwright');
   const scale = Number(scaleArg || 2);
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 612, height: 980 }, deviceScaleFactor: scale });
-  for (const f of fs.readdirSync(inDir).filter(f => f.endsWith('.svg')).sort()) {
-    const svg = fs.readFileSync(path.join(inDir, f), 'utf8');
-    await page.setContent(`<html><body style="margin:0;background:transparent">${svg}</body></html>`);
-    await page.locator('svg').screenshot({ path: path.join(outDir, f.replace('.svg', '.png')), omitBackground: true });
-  }
+  const files = fs.readdirSync(inDir).filter(f => f.endsWith('.svg')).sort();
+  const worker = async () => {
+    const page = await browser.newPage({ viewport: { width: 612, height: 980 }, deviceScaleFactor: scale });
+    for (let f; (f = files.shift());) {
+      const svg = fs.readFileSync(path.join(inDir, f), 'utf8');
+      await page.setContent(`<html><body style="margin:0;background:transparent">${svg}</body></html>`);
+      await page.locator('svg').screenshot({ path: path.join(outDir, f.replace('.svg', '.png')), omitBackground: true });
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
   await browser.close();
   console.log('rendered to', outDir);
 })();

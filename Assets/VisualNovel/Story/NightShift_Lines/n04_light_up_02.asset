@@ -30,7 +30,7 @@ MonoBehaviour:
     duration: 0.6
   - type: 5
     target: "maya"
-    value: ""
+    value: "lips"
     position: ""
     duration: -1
   - type: 6
