@@ -3,7 +3,10 @@
 A main menu where you pick a story:
 
 1. **Night Shift** — two coworkers, Maya and Dana, step outside on a night-shift break and share a cigarette.
-2. **Clip Tree (custom)** — import your own video clips in-game and branch them into a playable story.
+2. **Clip Tree (custom)** — import your own video clips in-game and branch them into playable stories.
+3. **Character Creator** — build characters out of basic shapes; they show up next to their lines in Clip Tree.
+
+Each Clip Tree story you make also gets its own entry on the menu (it plays straight away).
 
 This repo is a reusable VN core plus a full placeholder run of Night Shift. Every asset
 (character silhouettes, backgrounds, ambient audio, smoke) is generated at runtime, so it
@@ -23,9 +26,9 @@ runs before you have any art.
 1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · Esc back to the menu ·
 click on an ending card to return to the menu.
 
-Step 4 compiles the story, builds `MainMenu`, `NightShift` and `ClipTree` scenes, saves the prefabs and
-puts the scenes in Build Settings (menu first). Run it again at any time to rebuild.
-**Rebuild Night Shift Scene Only** leaves the other two alone.
+Step 4 compiles the story, builds the `MainMenu`, `NightShift`, `ClipTree` and `CharacterCreator` scenes, saves the prefabs and
+puts the scenes in Build Settings (menu first). Run it again at any time to rebuild (and after updating
+the scripts, so new menu entries appear). **Rebuild Night Shift Scene Only** leaves the others alone.
 
 ## Clip Tree (custom scenario)
 
@@ -33,6 +36,8 @@ puts the scenes in Build Settings (menu first). Run it again at any time to rebu
    in the Editor there's also a **System dialog…** button). It lists the video clips in the folder.
    Or click **Pick files…** to open the Windows Explorer dialog and Ctrl/Shift-click specific clips
    (Windows builds and the Editor; on macOS/Linux builds use Import folder).
+   Imported clips are **copied into the game** (`persistentDataPath/ClipLibrary`, shared by all stories),
+   so you can move or delete the originals. A progress screen shows while big files copy.
 2. **First import:** the first clip (by file name) becomes the **start**; every other clip becomes a
    choice shown when the start clip ends.
 3. **Branch further:** click any clip in the tree to select it, then either import another folder
@@ -42,12 +47,28 @@ puts the scenes in Build Settings (menu first). Run it again at any time to rebu
    text box at a time (click/Space to advance), then its choices appear. One box per line;
    `Name: text` shows a speaker name, anything else is narration.
 5. Edit a choice's text in the sidebar. **Remove branch** deletes a clip and everything under it.
-6. **Play from start** (or **Play from here**). Each clip plays; when it ends (and its dialogue is done), its branches appear as
+6. **Rejoining branches:** select a clip, click **Link to a clip already in the tree…**, then click the clip
+   the new choice should jump to (any clip, even an earlier one for loops; Esc cancels). Links show in blue
+   with "-> jumps to"; select one to rename it or change where it jumps.
+7. **Stories:** the title at the top is the story's name (click to rename). **Stories…** lists all your
+   stories: open, play, delete or start a new one. Each is a separate tree.
+8. **Play from start** (or **Play from here**). Each clip plays; when it ends (and its dialogue is done), its branches appear as
    choices (click or press 1–9). A clip with no branches is an ending. Space/click skips a clip, Esc goes back.
 
-The tree is drawn left-to-right from the start clip. It saves automatically to
-`Application.persistentDataPath/clip_tree.json` (it stores file paths; the videos aren't copied, so
-don't move them). Missing files show in red.
+The tree is drawn left-to-right from the start clip. Stories save automatically to
+`persistentDataPath/ClipTrees/<id>.json`; a `clip_tree.json` from an older version becomes "My first story".
+Clips that older versions linked by path (not copied) still play from where they are. Missing files show in red.
+
+## Character Creator
+
+Add shapes (circle, square, rounded square, triangle, dome, ring, star, heart, diamond), drag them on the
+stage, and use the right panel for colour (swatches or hue/colour/light sliders), width, height, rotation,
+layer order, duplicate, mirror copy (puts a copy on the other side, for eyes/ears/arms) and delete
+(or press Delete). New characters start from a simple figure. Characters save automatically to
+`persistentDataPath/Characters`; **Save as PNG** writes a picture there too.
+
+**In Clip Tree:** a dialogue line `Name: text` shows the character called *Name* (case doesn't matter)
+beside the dialogue box.
 
 **Formats:** Unity's VideoPlayer plays mp4 (H.264) and webm (VP8) on Windows and macOS; mov/avi/wmv
 depend on the OS. On Linux, use VP8 webm.
@@ -58,19 +79,21 @@ depend on the OS. On Linux, use VP8 webm.
 Assets/VisualNovel/
 ├─ Scripts/
 │  ├─ Anthology/  MainMenu.cs (self-building menu), SceneNav.cs
-│  ├─ ClipTree/   ClipTreeGame.cs (custom scenario), ClipTreeData.cs (tree + JSON), FolderBrowser.cs, NativeFileDialog.cs
+│  ├─ ClipTree/   ClipTreeGame*.cs (custom scenario, split by area), ClipTreeData.cs (stories, clip library),
+│  │              FolderBrowser.cs, NativeFileDialog.cs
+│  ├─ Characters/ CharacterCreator.cs, CharacterData.cs (+ store), CharacterRenderer.cs, ShapeSprites.cs
 │  ├─ Core/       Affinity.cs (closeness), ClosenessCondition.cs, VNInput.cs (old + new Input System)
 │  ├─ Dialogue/   DialogueLine.cs (ScriptableObject), DialogueStory.cs, StageCommand.cs, DialogueRunner.cs
 │  ├─ Stage/      StageDirector.cs (scene manager), CharacterView.cs, ScreenFader.cs
 │  ├─ Ambient/    AmbientAudio.cs, SmokeEffect.cs, EmberGlow.cs
 │  ├─ Save/       SaveData.cs, SaveSystem.cs
-│  ├─ UI/         DialogueBoxUI.cs, TypewriterText.cs, ChoicePanel.cs, HudUI.cs, RuntimeUI.cs
+│  ├─ UI/         DialogueBoxUI.cs, TypewriterText.cs, ChoicePanel.cs, HudUI.cs, RuntimeUI.cs, PointerRelay.cs
 │  ├─ Util/       PlaceholderArt.cs, ProceduralAudio.cs
 │  └─ Editor/     StoryScriptParser.cs, StoryCompiler.cs, DemoSceneBuilder.cs
 ├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
 │                 NightShift.asset + NightShift_Lines/ (81 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
-├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity
+├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity, CharacterCreator.unity
 ├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each · Backgrounds/ (drop real art here)
 └─ Audio/         (drop real loops/SFX here)
 ```

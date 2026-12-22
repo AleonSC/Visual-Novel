@@ -151,6 +151,48 @@ namespace NightShift.UI
             return input;
         }
 
+        /// <summary>A horizontal slider with a label on its left. <paramref name="onChange"/> gets the new value.</summary>
+        public static Slider MakeSlider(string name, Transform parent, string label, float min, float max,
+            Action<float> onChange, float labelWidth = 120f)
+        {
+            var row = MakeRect(name, parent);
+            var text = MakeText("Label", row, label, 22);
+            Anchor(text.rectTransform, 0f, 0f, 0f, 1f);
+            text.rectTransform.sizeDelta = new Vector2(labelWidth, 0f);
+            text.rectTransform.pivot = new Vector2(0f, 0.5f);
+            text.rectTransform.anchoredPosition = Vector2.zero;
+            text.color = Dim;
+
+            var go = new GameObject("Slider", typeof(RectTransform));
+            go.SetActive(false);
+            go.transform.SetParent(row, false);
+            Stretch((RectTransform)go.transform, labelWidth + 8f, 0f, 6f, 0f);
+
+            var bg = MakeImage("Background", go.transform, new Color(0f, 0f, 0f, 0.5f), true);
+            Anchor(bg.rectTransform, 0f, 0.4f, 1f, 0.6f);
+            var fillArea = MakeRect("Fill Area", go.transform);
+            Anchor(fillArea, 0f, 0.4f, 1f, 0.6f, 4f, 0f, 12f, 0f);
+            var fill = MakeImage("Fill", fillArea, new Color(Accent.r, Accent.g, Accent.b, 0.7f));
+            fill.rectTransform.sizeDelta = new Vector2(8f, 0f);
+            var handleArea = MakeRect("Handle Slide Area", go.transform);
+            Stretch(handleArea, 10f, 0f, 10f, 0f);
+            var handle = MakeImage("Handle", handleArea, Color.white, true);
+            handle.rectTransform.sizeDelta = new Vector2(20f, 0f);
+            handle.rectTransform.anchorMin = new Vector2(0f, 0.15f);
+            handle.rectTransform.anchorMax = new Vector2(0f, 0.85f);
+
+            var slider = go.AddComponent<Slider>();
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min;
+            slider.maxValue = max;
+            if (onChange != null) slider.onValueChanged.AddListener(v => onChange(v));
+            go.SetActive(true);
+            return slider;
+        }
+
         /// <summary>A scroll area. With <paramref name="list"/>, content is a vertical auto-sized list.</summary>
         public static ScrollRect MakeScroll(string name, Transform parent, out RectTransform content, bool list,
             bool horizontal = false)

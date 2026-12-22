@@ -25,6 +25,7 @@ namespace NightShift.Core
         public static bool LoadKey => Kb != null && Kb.f9Key.wasPressedThisFrame;
         public static bool DebugKey => Kb != null && Kb.f1Key.wasPressedThisFrame;
         public static bool BackKey => Kb != null && Kb.escapeKey.wasPressedThisFrame;
+        public static bool DeleteKey => Kb != null && (Kb.deleteKey.wasPressedThisFrame || Kb.backspaceKey.wasPressedThisFrame);
 
         private static readonly Key[] Digits =
             { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
@@ -48,6 +49,7 @@ namespace NightShift.Core
         public static bool LoadKey => Input.GetKeyDown(KeyCode.F9);
         public static bool DebugKey => Input.GetKeyDown(KeyCode.F1);
         public static bool BackKey => Input.GetKeyDown(KeyCode.Escape);
+        public static bool DeleteKey => Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace);
 
         /// <summary>0-based index of the number key (1-9) pressed this frame, or -1.</summary>
         public static int ChoiceKey()

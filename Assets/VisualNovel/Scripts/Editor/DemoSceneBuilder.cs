@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System;
 using NightShift.Ambient;
+using NightShift.Characters;
 using NightShift.Anthology;
 using NightShift.ClipTree;
 using NightShift.Core;
@@ -35,6 +36,7 @@ namespace NightShift.EditorTools
         private const string PrefabDir = Root + "/Prefabs";
         private const string MenuScenePath = Root + "/Scenes/MainMenu.unity";
         private const string ClipTreeScenePath = Root + "/Scenes/ClipTree.unity";
+        private const string CreatorScenePath = Root + "/Scenes/CharacterCreator.unity";
 
         [MenuItem("Tools/Visual Novel/Build All Scenes")]
         public static void BuildAll()
@@ -43,9 +45,10 @@ namespace NightShift.EditorTools
             if (!BuildNightShift()) return;
             BuildSelfBuildingScene(MenuScenePath, "Main Menu", typeof(MainMenu));
             BuildSelfBuildingScene(ClipTreeScenePath, "Clip Tree", typeof(ClipTreeGame));
-            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath);
+            BuildSelfBuildingScene(CreatorScenePath, "Character Creator", typeof(CharacterCreator));
+            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath, CreatorScenePath);
             EditorSceneManager.OpenScene(MenuScenePath);
-            Debug.Log("[VN] Built MainMenu, NightShift and ClipTree. Open MainMenu and press Play.");
+            Debug.Log("[VN] Built MainMenu, NightShift, ClipTree and CharacterCreator. Open MainMenu and press Play.");
         }
 
         [MenuItem("Tools/Visual Novel/Rebuild Night Shift Scene Only")]
@@ -53,7 +56,7 @@ namespace NightShift.EditorTools
         {
             if (!Prechecks()) return;
             if (!BuildNightShift()) return;
-            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath);
+            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath, CreatorScenePath);
         }
 
         private static bool Prechecks()

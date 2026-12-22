@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NightShift.ClipTree;
 using NightShift.Core;
 using NightShift.UI;
 using TMPro;
@@ -9,8 +10,8 @@ using UnityEngine.UI;
 namespace NightShift.Anthology
 {
     /// <summary>
-    /// The anthology's front page: one button per scenario. Builds its own UI at runtime.
-    /// Click a scenario or press its number. Esc quits (in a build).
+    /// The anthology's front page: one button per scenario, then one per Clip Tree story you've made.
+    /// Builds its own UI at runtime. Click an entry or press its number. Esc quits (in a build).
     /// </summary>
     public class MainMenu : MonoBehaviour
     {
@@ -37,7 +38,11 @@ namespace NightShift.Anthology
         {
             new Scenario("Night Shift", "Two coworkers, one cigarette break. A short visual novel.", "NightShift"),
             new Scenario("Clip Tree  (custom)", "Load your own video clips and branch them into a story you play.", "ClipTree"),
+            new Scenario("Character Creator", "Build characters out of basic shapes. They appear in Clip Tree dialogue.", "CharacterCreator"),
         };
+
+        private const string ClipTreeScene = "ClipTree";
+        private readonly List<System.Action> entries = new List<System.Action>();
 
         private void Start()
         {
@@ -48,7 +53,7 @@ namespace NightShift.Anthology
         private void Update()
         {
             int key = VNInput.ChoiceKey();
-            if (key >= 0 && key < scenarios.Count) Launch(key);
+            if (key >= 0 && key < entries.Count) entries[key]();
 #if !UNITY_EDITOR
             if (VNInput.BackKey) Application.Quit();
 #endif
@@ -58,6 +63,26 @@ namespace NightShift.Anthology
         {
             var s = scenarios[index];
             if (SceneNav.CanLoad(s.sceneName)) SceneNav.Load(s.sceneName);
+        }
+
+        private static void PlayStory(ClipTreeData story)
+        {
+            ClipTreeLaunch.TreeId = story.id;
+            ClipTreeLaunch.PlayOnStart = true;
+            SceneNav.Load(ClipTreeScene);
+        }
+
+        private void AddEntry(Transform list, string title, string blurb, bool available, System.Action action)
+        {
+            int n = entries.Count + 1;
+            entries.Add(available ? action : () => { });
+            string number = n <= 9 ? $"{n}.  " : "";
+            var button = RuntimeUI.MakeButton("Entry " + n, list,
+                $"<b>{number}{title}</b>\n<size=70%><alpha=#99>{blurb}</size>",
+                () => action(), 38f, TextAlignmentOptions.MidlineLeft);
+            RuntimeUI.LabelOf(button).margin = new Vector4(22f, 0f, 0f, 0f);
+            button.interactable = available;
+            RuntimeUI.Size(button, preferredHeight: 130f);
         }
 
         private void Build()
@@ -75,22 +100,32 @@ namespace NightShift.Anthology
             RuntimeUI.Anchor(sub.rectTransform, 0f, 0.68f, 1f, 0.74f);
             sub.color = RuntimeUI.Dim;
 
-            var list = RuntimeUI.MakeRect("Scenarios", canvas.transform);
-            RuntimeUI.Anchor(list, 0.28f, 0.16f, 0.72f, 0.64f);
-            RuntimeUI.VerticalLayout(list, 0, 22f, TextAnchor.UpperCenter);
+            var scroll = RuntimeUI.MakeScroll("Scenarios", canvas.transform, out var list, true);
+            RuntimeUI.Anchor((RectTransform)scroll.transform, 0.27f, 0.12f, 0.73f, 0.66f);
+            scroll.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            var layout = list.GetComponent<VerticalLayoutGroup>();
+            layout.spacing = 20f;
+            layout.padding = new RectOffset(0, 0, 0, 0);
 
             for (int i = 0; i < scenarios.Count; i++)
             {
                 int index = i;
                 var s = scenarios[i];
                 bool available = SceneNav.CanLoad(s.sceneName);
-                string blurb = available ? s.blurb : "Scene missing. Run Tools > Visual Novel > Build All Scenes.";
-                var button = RuntimeUI.MakeButton("Scenario " + (i + 1), list,
-                    $"<b>{i + 1}.  {s.title}</b>\n<size=70%><alpha=#99>{blurb}</size>",
-                    () => Launch(index), 38f, TextAlignmentOptions.MidlineLeft);
-                RuntimeUI.LabelOf(button).margin = new Vector4(22f, 0f, 0f, 0f);
-                button.interactable = available;
-                RuntimeUI.Size(button, preferredHeight: 140f);
+                AddEntry(list, s.title, available ? s.blurb : "Scene missing. Run Tools > Visual Novel > Build All Scenes.",
+                    available, () => Launch(index));
+            }
+
+            // Every Clip Tree story with a start clip gets its own entry.
+            if (SceneNav.CanLoad(ClipTreeScene))
+            {
+                foreach (var story in ClipTreeStore.LoadAll())
+                {
+                    if (story.Root == null) continue;
+                    var st = story;
+                    int clips = st.ClipCount;
+                    AddEntry(list, st.title, $"Your Clip Tree story  -  {clips} clip{(clips == 1 ? "" : "s")}", true, () => PlayStory(st));
+                }
             }
 
             var hint = RuntimeUI.MakeText("Hint", canvas.transform,
