@@ -71,6 +71,14 @@ namespace NightShift.Util
                     Glow(px, w, h, 0.62f, 0.83f, 0.02f, new Color(1f, 0.85f, 0.6f), 1f);           // bulb
                     break;
 
+                case "beach":
+                    Gradient(px, w, h, new Color(0.20f, 0.24f, 0.45f), new Color(0.95f, 0.62f, 0.42f));   // sunset sky
+                    Rect(px, w, h, 0f, 0.25f, 1f, 0.45f, new Color(0.25f, 0.30f, 0.48f), 1f);       // sea
+                    Rect(px, w, h, 0f, 0f, 1f, 0.25f, new Color(0.80f, 0.55f, 0.36f), 1f);          // sand
+                    Glow(px, w, h, 0.63f, 0.47f, 0.30f, new Color(1f, 0.78f, 0.45f), 0.8f);       // low sun
+                    Glow(px, w, h, 0.63f, 0.47f, 0.04f, new Color(1f, 0.95f, 0.8f), 1f);
+                    break;
+
                 case "breakroom":
                 default:
                     Gradient(px, w, h, new Color(0.30f, 0.34f, 0.33f), new Color(0.50f, 0.55f, 0.53f));

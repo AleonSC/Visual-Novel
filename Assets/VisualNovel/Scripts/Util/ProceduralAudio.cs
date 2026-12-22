@@ -54,6 +54,36 @@ namespace NightShift.Util
             return Make("Traffic (procedural)", Loop(data, n, fade));
         }
 
+        /// <summary>Surf: waves rolling in and washing back, each a swell of filtered noise with a hiss on the break.</summary>
+        public static AudioClip Waves(float seconds = 24f)
+        {
+            int n = (int)(seconds * Rate);
+            int fade = Rate * 2;
+            var data = new float[n + fade];
+            var rng = new System.Random(11);
+            float low = 0f, mid = 0f;
+            // wave starts (s) and lengths, irregular like real surf
+            float[] starts = { 0f, 5.2f, 9.6f, 15.1f, 19.4f, 24.6f };
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float white = (float)rng.NextDouble() * 2f - 1f;
+                low += (white - low) * 0.02f;   // the deep roar
+                mid += (white - mid) * 0.25f;   // the hiss of foam
+                float roar = 0f, hiss = 0f;
+                foreach (float s in starts)
+                {
+                    float u = t - s;
+                    if (u < 0f || u > 7f) continue;
+                    roar += Mathf.Sin(Mathf.Clamp01(u / 3.2f) * Mathf.PI) * 0.9f;                     // builds and breaks
+                    hiss += u > 2.4f ? Mathf.Exp(-(u - 2.4f) * 0.9f) * Mathf.Min(1f, (u - 2.4f) * 6f) : 0f; // wash up the sand
+                }
+                data[i] = low * (0.35f + roar) * 2.2f + mid * hiss * 0.35f;
+            }
+            Normalize(data, 0.55f);
+            return Make("Waves (procedural)", Loop(data, n, fade));
+        }
+
         /// <summary>Lighter: flint click, scrape, soft whoosh of the flame.</summary>
         public static AudioClip Lighter()
         {

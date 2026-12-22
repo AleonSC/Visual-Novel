@@ -30,33 +30,67 @@ namespace NightShift.EditorTools
     public static class DemoSceneBuilder
     {
         private const string Root = "Assets/VisualNovel";
-        private const string StoryScript = Root + "/Story/NightShift.txt";
-        private const string StoryAssetPath = Root + "/Story/NightShift.asset";
         private const string ScenePath = Root + "/Scenes/NightShift.unity";
+        private const string BeachScenePath = Root + "/Scenes/BeachDay.unity";
         private const string PrefabDir = Root + "/Prefabs";
         private const string MenuScenePath = Root + "/Scenes/MainMenu.unity";
         private const string ClipTreeScenePath = Root + "/Scenes/ClipTree.unity";
         private const string CreatorScenePath = Root + "/Scenes/CharacterCreator.unity";
 
+        /// <summary>One story-driven scene: its script, scene file, character art set and background art.</summary>
+        private class StoryScene
+        {
+            public string Title, Script, Scene;
+            public string ArtFolder = "";          // under Art/Characters/, e.g. "Beach/"
+            public string[] Backgrounds = new string[0]; // ids with art in Art/Backgrounds/<id>.png
+            public bool SavePrefabs;
+            public string StoryAsset => Script.Substring(0, Script.Length - 4) + ".asset";
+        }
+
+        private static readonly StoryScene NightShiftScene = new StoryScene
+        {
+            Title = "Night Shift", Script = Root + "/Story/NightShift.txt", Scene = ScenePath, SavePrefabs = true,
+        };
+
+        private static readonly StoryScene BeachScene = new StoryScene
+        {
+            Title = "Beach Day", Script = Root + "/Story/BeachDay.txt", Scene = BeachScenePath,
+            ArtFolder = "Beach/", Backgrounds = new[] { "beach" },
+        };
+
+        /// <summary>Which Art/Characters subfolder LoadCharacterSprite reads from ("" = the Night Shift set).</summary>
+        private static string artFolder = "";
+
+        private static string[] AllScenes => new[] { MenuScenePath, ScenePath, BeachScenePath, ClipTreeScenePath, CreatorScenePath };
+
         [MenuItem("Tools/Visual Novel/Build All Scenes")]
         public static void BuildAll()
         {
             if (!Prechecks()) return;
-            if (!BuildNightShift()) return;
+            if (!BuildStoryScene(NightShiftScene)) return;
+            if (!BuildStoryScene(BeachScene)) return;
             BuildSelfBuildingScene(MenuScenePath, "Main Menu", typeof(MainMenu));
             BuildSelfBuildingScene(ClipTreeScenePath, "Clip Tree", typeof(ClipTreeGame));
             BuildSelfBuildingScene(CreatorScenePath, "Character Creator", typeof(CharacterCreator));
-            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath, CreatorScenePath);
+            SetBuildScenes(AllScenes);
             EditorSceneManager.OpenScene(MenuScenePath);
-            Debug.Log("[VN] Built MainMenu, NightShift, ClipTree and CharacterCreator. Open MainMenu and press Play.");
+            Debug.Log("[VN] Built MainMenu, NightShift, BeachDay, ClipTree and CharacterCreator. Open MainMenu and press Play.");
         }
 
         [MenuItem("Tools/Visual Novel/Rebuild Night Shift Scene Only")]
         public static void Build()
         {
             if (!Prechecks()) return;
-            if (!BuildNightShift()) return;
-            SetBuildScenes(MenuScenePath, ScenePath, ClipTreeScenePath, CreatorScenePath);
+            if (!BuildStoryScene(NightShiftScene)) return;
+            SetBuildScenes(AllScenes);
+        }
+
+        [MenuItem("Tools/Visual Novel/Rebuild Beach Day Scene Only")]
+        public static void BuildBeach()
+        {
+            if (!Prechecks()) return;
+            if (!BuildStoryScene(BeachScene)) return;
+            SetBuildScenes(AllScenes);
         }
 
         private static bool Prechecks()
@@ -114,15 +148,16 @@ namespace NightShift.EditorTools
 #endif
         }
 
-        private static bool BuildNightShift()
+        private static bool BuildStoryScene(StoryScene spec)
         {
-            var script = AssetDatabase.LoadAssetAtPath<TextAsset>(StoryScript);
+            var script = AssetDatabase.LoadAssetAtPath<TextAsset>(spec.Script);
             var story = script != null ? StoryCompiler.Compile(script) : null;
             if (story == null)
             {
-                EditorUtility.DisplayDialog("Story failed", $"Could not compile {StoryScript}. See the Console.", "OK");
+                EditorUtility.DisplayDialog("Story failed", $"Could not compile {spec.Script}. See the Console.", "OK");
                 return false;
             }
+            artFolder = spec.ArtFolder;
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -176,11 +211,12 @@ namespace NightShift.EditorTools
             Set(director, "ember", ember);
             Set(director, "smoke", smoke);
             SetList(director, "characters", new Object[] { maya, dana });
+            AddBackgrounds(director, spec.Backgrounds);
 
-            story = AssetDatabase.LoadAssetAtPath<DialogueStory>(StoryAssetPath); // the live asset, not a stale copy
+            story = AssetDatabase.LoadAssetAtPath<DialogueStory>(spec.StoryAsset); // the live asset, not a stale copy
             Set(runner, "story", story);
             if (new SerializedObject(runner).FindProperty("story").objectReferenceValue == null)
-                Debug.LogError($"[VN] Could not assign {StoryAssetPath} to the runner's Story field.");
+                Debug.LogError($"[VN] Could not assign {spec.StoryAsset} to the runner's Story field.");
             Set(runner, "director", director);
             Set(runner, "affinity", affinity);
             Set(runner, "dialogueBox", dialogueBox);
@@ -189,16 +225,53 @@ namespace NightShift.EditorTools
             CreateHud(hudRoot, runner, affinity);
 
             // ---------- Prefabs + save ----------
-            EnsureFolder(PrefabDir);
-            PrefabUtility.SaveAsPrefabAssetAndConnect(maya.gameObject, $"{PrefabDir}/Character_Maya.prefab", InteractionMode.AutomatedAction);
-            PrefabUtility.SaveAsPrefabAssetAndConnect(dana.gameObject, $"{PrefabDir}/Character_Dana.prefab", InteractionMode.AutomatedAction);
-            PrefabUtility.SaveAsPrefabAssetAndConnect(emberGo, $"{PrefabDir}/CigaretteEmber.prefab", InteractionMode.AutomatedAction);
+            if (spec.SavePrefabs)
+            {
+                EnsureFolder(PrefabDir);
+                PrefabUtility.SaveAsPrefabAssetAndConnect(maya.gameObject, $"{PrefabDir}/Character_Maya.prefab", InteractionMode.AutomatedAction);
+                PrefabUtility.SaveAsPrefabAssetAndConnect(dana.gameObject, $"{PrefabDir}/Character_Dana.prefab", InteractionMode.AutomatedAction);
+                PrefabUtility.SaveAsPrefabAssetAndConnect(emberGo, $"{PrefabDir}/CigaretteEmber.prefab", InteractionMode.AutomatedAction);
+            }
 
             EnsureFolder(Root + "/Scenes");
-            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorSceneManager.SaveScene(scene, spec.Scene);
             Selection.activeGameObject = vn;
-            Debug.Log($"[VN] Night Shift scene built: {ScenePath}.");
+            artFolder = "";
+            Debug.Log($"[VN] {spec.Title} scene built: {spec.Scene}.");
             return true;
+        }
+
+        /// <summary>Adds (or fills in) StageDirector background entries from Art/Backgrounds/&lt;id&gt;.png.</summary>
+        private static void AddBackgrounds(StageDirector director, string[] ids)
+        {
+            if (ids.Length == 0) return;
+            var so = new SerializedObject(director);
+            var list = so.FindProperty("backgrounds");
+            foreach (var id in ids)
+            {
+                string path = $"{Root}/Art/Backgrounds/{id}.png";
+                if (AssetImporter.GetAtPath(path) is TextureImporter importer && importer.textureType != TextureImporterType.Sprite)
+                {
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.mipmapEnabled = false;
+                    importer.maxTextureSize = 2048;
+                    importer.SaveAndReimport();
+                }
+                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                SerializedProperty entry = null;
+                for (int i = 0; i < list.arraySize; i++)
+                    if (list.GetArrayElementAtIndex(i).FindPropertyRelative("id").stringValue == id)
+                        entry = list.GetArrayElementAtIndex(i);
+                if (entry == null)
+                {
+                    list.arraySize++;
+                    entry = list.GetArrayElementAtIndex(list.arraySize - 1);
+                    entry.FindPropertyRelative("id").stringValue = id;
+                }
+                entry.FindPropertyRelative("sprite").objectReferenceValue = sprite; // null keeps the generated placeholder
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // =================================================================
@@ -296,6 +369,8 @@ namespace NightShift.EditorTools
                 return;
             }
 
+            // The Beach Day scene uses its own art set.
+            artFolder = views[0].gameObject.scene.path == BeachScenePath ? BeachScene.ArtFolder : "";
             int assigned = 0;
             foreach (var view in views)
             {
@@ -347,7 +422,7 @@ namespace NightShift.EditorTools
         /// <summary>Loads Art/Characters/{id}_{expression}.png, making sure it is imported as a Sprite.</summary>
         private static Sprite LoadCharacterSprite(string id, string expression)
         {
-            string path = $"{Root}/Art/Characters/{id}_{expression}.png";
+            string path = $"{Root}/Art/Characters/{artFolder}{id}_{expression}.png";
             if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) return null;
             if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
             {

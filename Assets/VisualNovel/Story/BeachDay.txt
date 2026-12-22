@@ -1,0 +1,164 @@
+// =====================================================================
+//  BEACH DAY  -  Maya and Dana's day off, a while after Night Shift
+//  Compile: right-click this file > Visual Novel > Compile Story Script
+//  (Build All Scenes compiles it for you.)
+//  Format reference: Story/README_StoryFormat.md
+//
+//  Closeness: starts at 0. Max reachable here is 4.
+//    >= 4  -> end_close  "Golden Hour"
+//    >= 2  -> end_warm   "Same Beach Next Week"
+//    else  -> end_easy   "Low Tide"
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// NODE 1  -  Late afternoon on the sand. Maya is already smoking.
+// ---------------------------------------------------------------------
+=== b01_shore
+@ambient beach 0
+@show maya left neutral 0
+@show dana right soft 0
+@ember maya
+@bg beach 3
+NARRATOR: Saturday. Their first day off together since the schedule changed. The sun is low over the water, and the sand has finally stopped burning.
+NARRATOR: Maya stands at the edge of the towel with a cigarette between two fingers, watching the waves like they owe her money.
+DANA (soft): You know, I didn't think you owned anything that wasn't black.
+MAYA (smirk): I don't.
+DANA (laugh): Fair. Okay. Fair.
+@puff maya
+NARRATOR: Maya lets the smoke go slowly. The breeze takes it out over the water before it can turn into anything.
+
+
+// ---------------------------------------------------------------------
+// NODE 2  -  Dana asks
+// ---------------------------------------------------------------------
+=== b02_ask
+NARRATOR: Dana watches the ember for a while. Long enough that Maya notices.
+MAYA (curious): What.
+DANA (shy): Can I have one?
+MAYA (surprised): ...One of these?
+DANA (shy): Yes. One of those.
+MAYA (surprised): You. Dana. Who brought sunscreen in three different SPFs.
+DANA (soft): The SPFs are for different parts of the body, and yes. Me.
+* (+2) "I liked it. On our break. I've been thinking about it." -> b02_honest
+* (+1) "It's the beach. Rules don't apply at the beach." -> b02_rules
+* (+0) "Never mind. Forget I asked." -> b02_retreat
+
+=== b02_honest
+DANA (soft): I liked it. That night, on our break. Not just the cigarette. The whole... thing.
+MAYA (soft): ...Yeah?
+DANA (shy): I've been thinking about it. More than I probably should.
+-> b03_light
+
+=== b02_rules
+DANA (amused): It's the beach. Rules don't apply at the beach. That's the whole point of the beach.
+MAYA (amused): Pretty sure that's not the whole point of the beach.
+DANA (laugh): It's at least forty percent of the point.
+-> b03_light
+
+=== b02_retreat
+DANA (shy): Never mind. Forget I asked. That was weird.
+MAYA (thoughtful): No. No, it's not weird. I'm just surprised.
+-> b03_light
+
+
+// ---------------------------------------------------------------------
+// NODE 3  -  Maya obliges: a fresh one, lit for her
+// ---------------------------------------------------------------------
+=== b03_light
+NARRATOR: Maya looks at her for a long second. Then she stubs her own out in the sand, almost finished anyway, and fishes the pack out of her bag.
+@ember off
+MAYA (smirk): Fine. But you're getting a fresh one. I'm not handing you a stub like some kind of animal.
+@sfx lighter
+@wait 0.4
+@ember maya
+@puff maya
+NARRATOR: She lights it, takes the first drag to get it going, and turns it around in her fingers.
+@ember dana
+NARRATOR: Their fingers brush on the handoff. Neither of them mentions it.
+~ if closeness >= 2: Their fingers brush on the handoff. This time Dana doesn't pull away quite as fast.
+MAYA (soft): Slow. Don't try to be cool about it.
+@puff dana
+DANA (laugh): Okay. Okay. That's still terrible.
+DANA (soft): But I meant it. I enjoyed it, on our break. I kept thinking about it all week.
+~ if closeness >= 2: But I meant it. I enjoyed it on our break. I kept thinking about it. About you, kind of. All week.
+MAYA (surprised): ...The cigarette?
+DANA (shy): The break.
+* (+2) Tell her you thought about it too. -> b04_too
+* (+1) Tease her about being a bad influence on herself. -> b04_tease
+* (+0) Change the subject to the sunset. -> b04_sunset
+
+=== b04_too
+MAYA (soft): I thought about it too. More than I'd say out loud at work.
+DANA (shy): You're saying it out loud now.
+MAYA (amused): We're not at work.
+-> b05_share
+
+=== b04_tease
+MAYA (amused): Look at you. Two weeks ago you were "observing." Now you're asking for your own.
+DANA (amused): I contain multitudes.
+MAYA (smirk): You contain one drag and a lot of coughing.
+-> b05_share
+
+=== b04_sunset
+MAYA (thoughtful): The sun's about to hit the water. Watch. It goes faster than you think.
+DANA (soft): ...Okay. I'm watching.
+-> b05_share
+
+
+// ---------------------------------------------------------------------
+// NODE 5  -  Passing it back and forth as the sun goes down
+// ---------------------------------------------------------------------
+=== b05_share
+NARRATOR: Dana holds it out without being asked. Maya takes it.
+@ember maya
+@puff maya
+NARRATOR: They pass it back and forth after that, not really talking. The tide comes in a little closer each time.
+@ember dana
+DANA (thoughtful): We should do this more. Not the smoking. Okay, maybe a little bit the smoking.
+MAYA (amused): The beach, you mean.
+DANA (soft): I mean the not-being-at-work-at-3-a.m. part.
+~ if closeness >= 4: I mean you. The you part.
+if closeness >= 4 -> end_close
+if closeness >= 2 -> end_warm
+-> end_easy
+
+
+// ---------------------------------------------------------------------
+// ENDING A  -  low closeness
+// ---------------------------------------------------------------------
+=== end_easy
+@ember maya
+NARRATOR: Dana hands it back for good and lies down on the towel, one arm over her eyes.
+MAYA (neutral): You did good. For a first-timer.
+DANA (laugh): Second-timer.
+@ember off
+NARRATOR: Maya buries the end in the sand, and they stay until the sky goes purple.
+@end Low Tide
+
+
+// ---------------------------------------------------------------------
+// ENDING B  -  medium closeness
+// ---------------------------------------------------------------------
+=== end_warm
+MAYA (soft): Same beach next week?
+DANA (amused): Only if you bring the good lighter.
+MAYA (smirk): That is the good lighter.
+@ember off
+NARRATOR: The sun slips under the water. Dana stays right where she is, close enough that their shoulders touch, and neither of them moves away.
+@end Same Beach Next Week
+
+
+// ---------------------------------------------------------------------
+// ENDING C  -  high closeness
+// ---------------------------------------------------------------------
+=== end_close
+NARRATOR: Maya doesn't say anything for a while. Then she takes the cigarette back, takes one last drag, and puts it out in the sand between them.
+@ember maya
+@puff maya
+@ember off
+MAYA (soft): For the record, I liked it too. The break. You.
+DANA (shy): ...For the record?
+MAYA (soft): For the record.
+NARRATOR: The last of the sun goes gold across the water, then gone. Dana leans her head on Maya's shoulder, and they watch it the whole way down.
+@end Golden Hour

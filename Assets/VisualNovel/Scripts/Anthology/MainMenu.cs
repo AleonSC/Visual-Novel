@@ -37,6 +37,7 @@ namespace NightShift.Anthology
         [SerializeField] private List<Scenario> scenarios = new List<Scenario>
         {
             new Scenario("Night Shift", "Two coworkers, one cigarette break. A short visual novel.", "NightShift"),
+            new Scenario("Beach Day", "Their day off, at sunset. Maya's smoking; this time Dana asks for one.", "BeachDay"),
             new Scenario("Clip Tree  (custom)", "Load your own video clips and branch them into a story you play.", "ClipTree"),
             new Scenario("Character Creator", "Build characters out of basic shapes. They appear in Clip Tree dialogue.", "CharacterCreator"),
         };

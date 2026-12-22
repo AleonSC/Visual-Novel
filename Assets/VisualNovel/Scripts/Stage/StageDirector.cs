@@ -45,6 +45,9 @@ namespace NightShift.Stage
         private bool emberInLips;
 
         public string CurrentBackground { get; private set; } = "";
+
+        /// <summary>Faded fully to black: staging changes happen instantly (e.g. someone is already smoking when the scene opens).</summary>
+        private bool ScreenIsBlack => fader && fader.Alpha >= 0.99f;
         public ScreenFader Fader => fader;
 
         public CharacterView GetCharacter(string id) =>
@@ -64,8 +67,8 @@ namespace NightShift.Stage
                 case StageCommandType.FadeOut:
                 case StageCommandType.Puff:
                     return true;
-                case StageCommandType.Ember: // putting it out, or giving it to whoever already has it, is instant
-                    return ember && !string.IsNullOrEmpty(cmd.target) && cmd.target != "off" && ember.HolderId != cmd.target;
+                case StageCommandType.Ember: // putting it out, giving it to whoever already has it, or anything while the screen is black, is instant
+                    return ember && !ScreenIsBlack && !string.IsNullOrEmpty(cmd.target) && cmd.target != "off" && ember.HolderId != cmd.target;
                 default:
                     return false;
             }
@@ -110,7 +113,7 @@ namespace NightShift.Stage
 
                 case StageCommandType.Ember:
                 {
-                    float seconds = SetEmberHolder(cmd.target, cmd.value == "lips", false);
+                    float seconds = SetEmberHolder(cmd.target, cmd.value == "lips", ScreenIsBlack);
                     return seconds > 0f ? WaitRoutine(seconds) : null;
                 }
 

@@ -502,6 +502,12 @@ def ears(c):
 
 
 def neck(c, vneck):
+    sh, deep = c["shade"], c["deep"]
+    b = neck_shading(c, vneck)
+    return path(NECK, c["skin"]) + clip("neckc", NECK, "".join(b) + path(NECK, stroke=mix(sh, deep, .4), sw=2.4, op=.6, blur=1))
+
+
+def neck_shading(c, vneck):
     L, sk, sh, hi, deep = c["light"], c["skin"], c["shade"], c["light_skin"], c["deep"]
     S = lambda dx: f(CX - L * dx)
     T = lambda dx: f(CX + L * dx)
@@ -526,12 +532,13 @@ def neck(c, vneck):
         b.append(path(f"M {CX+s*2},602 C {CX+s*4},574 {CX+s*10},552 {CX+s*27},534", stroke=sh, sw=6, op=.42, blur=4))
     b.append(path("M 306,540 C 304.5,562 304.5,582 306,606", stroke=mix(sh, deep, .35), sw=5, op=.62, blur=2))
     b.append(path("M 306,552 C 305,570 305,586 306,606", stroke=deep, sw=1.4, op=.5))
-    b.append(path(vneck, stroke=deep, sw=11, op=.42, blur=4))
+    if vneck:
+        b.append(path(vneck, stroke=deep, sw=11, op=.42, blur=4))
     if c["freckles"]:
         r = random.Random(3)
         for _ in range(60):
             b.append(ell(CX + r.gauss(0, 36), 482 + r.gauss(0, 20), r.uniform(.5, 1.2), r.uniform(.5, 1), "#8a4428", r.uniform(.15, .4)))
-    return path(NECK, sk) + clip("neckc", NECK, "".join(b) + path(NECK, stroke=mix(sh, deep, .4), sw=2.4, op=.6, blur=1))
+    return b
 
 
 # ---------------------------------------------------------------- hands
@@ -945,12 +952,130 @@ def dana_outfit(c, tail, smoking):
     return o
 
 
+
+# ---------------------------------------------------------------- beach (bikini) outfit
+BODY = ("M 272,350 C 275,388 274,408 268,422 C 256,438 226,446 194,452 C 178,470 180,520 184,580 "
+        "C 190,660 200,730 208,790 C 212,850 198,920 190,980 L 422,980 C 414,920 400,850 404,790 "
+        "C 412,730 422,660 428,580 C 432,520 434,470 418,452 C 386,446 356,438 344,422 "
+        "C 338,408 337,388 340,350 Z")
+SWIM = {"maya": ("#18181f", "#050508", "#4a4a5c", "#7c7c92"),     # base, dark, light, sheen
+        "dana": ("#e05a4a", "#8e2a25", "#ff9580", "#ffd2c2")}
+
+
+TONE = '<rect width="612" height="980" fill="url(#side)" opacity=".42"/><rect width="612" height="980" fill="url(#fall)" opacity=".3"/>'
+
+
+def skin_limb(c, d, cid, lit, extra=""):
+    """A bare arm: skin fill, a soft core shadow away from the sun, a highlight on the lit edge."""
+    sh, hi, deep = c["shade"], c["light_skin"], c["deep"]
+    body = extra + TONE
+    return path(d, c["skin"]) + clip(cid, d, body) + path(d, stroke=mix(sh, deep, .45), sw=1.4, op=.4, blur=1)
+
+
+def beach_body(c):
+    """Bare torso from the neck down: shoulders, collarbones, ribs, waist and navel."""
+    L, sk, sh, hi, deep = c["light"], c["skin"], c["shade"], c["light_skin"], c["deep"]
+    b = neck_shading(c, "")
+    for s in (-1, 1):
+        lit = s == L
+        X = lambda v: f(CX + s * v)
+        # flank in shadow, a lit plane down the front of the torso
+        b.append(path(f"M {X(122)},540 C {X(118)},640 {X(104)},740 {X(98)},800 C {X(106)},880 {X(116)},940 {X(118)},980",
+                      stroke=sh, sw=34 if not lit else 18, op=.55 if not lit else .35, blur=14))
+        b.append(path(f"M {X(64)},660 C {X(70)},740 {X(74)},800 {X(70)},880", stroke=hi, sw=20, op=.4 if lit else .16, blur=14))
+        # ribcage edge under the bust and the soft line of the obliques
+        b.append(path(f"M {X(14)},700 C {X(40)},716 {X(76)},712 {X(102)},690", stroke=sh, sw=12, op=.16, blur=8))
+        b.append(path(f"M {X(98)},760 C {X(86)},820 {X(70)},880 {X(52)},940", stroke=sh, sw=12, op=.14, blur=8))
+        # hip bones just above the bikini line
+        b.append(path(f"M {X(84)},920 C {X(74)},940 {X(66)},956 {X(60)},972", stroke=sh, sw=9, op=.2, blur=4))
+    # centre line of the abdomen and the navel
+    b.append(path("M 306,700 C 305,760 305,820 306,880", stroke=sh, sw=10, op=.14, blur=8))
+    b.append(ell(306, 892, 5, 8, deep, .55, 2) + ell(306, 889, 3.4, 3.2, sh, .6, 1) + path("M 301,898 C 304,902 308,902 311,898", stroke=hi, sw=1.4, op=.6))
+    # warm sun bounce on the stomach
+    b.append(ell(CX + L * 20, 800, 70, 110, hi, .12, 40))
+    return path(BODY, sk) + clip("bodyc", BODY, "".join(b) + TONE
+                                 + path(BODY, stroke=mix(sh, deep, .4), sw=2.4, op=.6, blur=1))
+
+
+def bikini(c):
+    base, dark, light, sheen = SWIM[c["id"]]
+    L, sh = c["light"], c["shade"]
+    o = ""
+    # under-bust shadow on the skin and the volume of the chest
+    for s in (-1, 1):
+        lit = s == L
+        o += path(f"M {CX+s*8},640 C {CX+s*30},664 {CX+s*84},664 {CX+s*112},620", stroke=c["deep"], sw=14, op=.45, blur=8)
+        o += ell(CX + s * 56, 588, 52, 50, c["light_skin"], .2 if lit else .08, 24)
+    o += path("M 306,560 C 304,590 304,616 306,640", stroke=mix(sh, c["deep"], .3), sw=5, op=.6, blur=2)
+    # halter strings up behind the neck
+    for s in (-1, 1):
+        st = f"M {CX+s*50},512 C {CX+s*46},480 {CX+s*42},452 {CX+s*36},420"
+        o += path(st, stroke="#000", sw=5, op=.35, blur=2, extra='transform="translate(1 3)"') + path(st, stroke=base, sw=4) + path(st, stroke=sheen, sw=1, op=.6)
+    # cups: soft triangles over each side of the chest
+    for s in (-1, 1):
+        lit = s == L
+        X = lambda v: f(CX + s * v)
+        cup = (f"M {X(48)},504 C {X(30)},540 {X(12)},588 {X(6)},630 C {X(36)},642 {X(80)},642 {X(112)},624 "
+               f"C {X(98)},580 {X(74)},536 {X(54)},504 Z")
+        inside = (ell(CX + s * 66, 580, 30, 34, light, .16 if lit else .06, 24)
+                  + path(f"M {X(14)},612 C {X(40)},624 {X(80)},624 {X(108)},610", stroke=dark, sw=14, op=.55, blur=8)
+                  + path(f"M {X(46)},520 C {X(52)},560 {X(64)},600 {X(70)},632", stroke=dark, sw=2.2, op=.45, blur=1)    # centre seam
+                  + path(f"M {X(56)},530 C {X(72)},556 {X(84)},580 {X(92)},604", stroke=sheen, sw=5, op=.5 if lit else .2, blur=4)
+                  + '<rect width="612" height="980" fill="url(#side)" opacity=".6"/>')
+        if c["id"] == "dana":   # little white polka dots
+            r = random.Random(17 + s)
+            inside += "".join(ell(CX + s * r.uniform(14, 104), r.uniform(512, 636), 2.2, 2.2, "#fff4ee", .85) for _ in range(34))
+        o += path(cup, "#000", .4, 5, extra=f'transform="translate({-s*2} 5)"')
+        o += path(cup, base) + clip(f"cup{s+1}", cup, inside) + path(cup, stroke=dark, sw=1.6, op=.8)
+        o += path(f"M {X(9)},626 C {X(38)},637 {X(80)},637 {X(109)},620", stroke=light, sw=1.2, op=.6)   # hem
+    # under-bust band tied at the sides, with a small ring at the centre
+    for s in (-1, 1):
+        band = f"M {CX+s*8},632 C {CX+s*50},644 {CX+s*100},636 {CX+s*124},622"
+        o += path(band, stroke="#000", sw=6, op=.35, blur=2, extra='transform="translate(0 3)"') + path(band, stroke=base, sw=5) + path(band, stroke=sheen, sw=1.1, op=.5)
+    o += f'<circle cx="306" cy="632" r="7" fill="none" stroke="#c9a456" stroke-width="3"/><circle cx="305" cy="630.5" r="7" fill="none" stroke="#fff1c4" stroke-width="1" opacity=".7"/>'
+    # bikini bottom: just its waistband at the bottom of the frame, tied at the hips
+    bottom = "M 190,958 C 250,966 362,966 422,958 L 424,980 L 188,980 Z"
+    o += path(bottom, base) + clip("bot", bottom, path("M 190,962 C 250,970 362,970 422,962", stroke=sheen, sw=2, op=.5)
+                                    + '<rect width="612" height="980" fill="url(#side)" opacity=".6"/>')
+    for s in (-1, 1):
+        o += path(f"M {CX+s*114},960 C {CX+s*120},950 {CX+s*128},950 {CX+s*126},962 C {CX+s*134},970 {CX+s*132},980 {CX+s*126},980",
+                  stroke=base, sw=3.4) 
+    if c["id"] == "maya":   # her silver chain stays on
+        o += path("M 262,452 C 272,488 292,512 306,520 C 320,512 340,488 350,452", stroke="#7a5348", sw=1.6, op=.5, blur=1, extra='transform="translate(0 2.5)"')
+        o += path("M 262,452 C 272,488 292,512 306,520 C 320,512 340,488 350,452", stroke="#dfe2ea", sw=1.3, extra='stroke-dasharray="2.2 1"')
+        o += ell(306, 525, 3.4, 4.6, "#c9ced8") + ell(305, 523.5, 1.2, 1.6, "#fff")
+    return o
+
+
+def beach_outfit(c, tail, smoking):
+    o = bikini(c)
+    if tail:
+        o += tail
+    for s in (-1, 1):
+        X = lambda v: f(CX + s * v)
+        lit = s == c["light"]
+        raised = smoking and lit
+        ua = upper_arm(s)
+        o += skin_limb(c, ua, f"ua{s+1}", lit,
+                       path(f"M {X(130)},520 C {X(134)},600 {X(140)},680 {X(148)},740", stroke=c["shade"], sw=16, op=.55, blur=4)
+                       + path(f"M {X(166)},480 C {X(176)},540 {X(178)},620 {X(184)},700", stroke=c["light_skin"], sw=10, op=.5 if lit else .2, blur=4)
+                       + ell(CX + s * 150, 476, 24, 14, c["light_skin"], .45 if lit else .2, 8))   # top of the shoulder
+        if raised:
+            fa = forearm(s, [(184, 784), (190, 742), (186, 696), (178, 646)], 24, 17)
+            o += clip("fash", ua, path(fa, "#000", .5, 8, extra=f'transform="translate({-s*3} 5)"'))
+            o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(176)},660 C {X(184)},710 {X(190)},750 {X(188)},790", stroke=c["light_skin"], sw=7, op=.5, blur=4))
+            o += smoking_hand(c, c.get("nail", "#c98078"))
+        else:   # arm hanging relaxed, hand out of frame
+            fa = forearm(s, [(172, 712), (172, 790), (164, 880), (154, 990)], 23, 19)
+            o += skin_limb(c, fa, f"fa{s+1}", lit, path(f"M {X(160)},730 C {X(162)},820 {X(160)},900 {X(156)},990", stroke=c["shade"], sw=12, op=.5, blur=4))
+    return o
+
 # ---------------------------------------------------------------- assemble
 def defs(c):
     L = c["light"]
     blurs = "".join(f'<filter id="b{n}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="{s}"/></filter>'
                     .replace('x="-60%" y="-60%" width="220%" height="220%"', 'filterUnits="userSpaceOnUse" x="-40" y="-40" width="692" height="1060"')
-                    for n, s in ((1, .8), (2, 1.8), (4, 4), (8, 8), (14, 14)))
+                    for n, s in ((1, .8), (2, 1.8), (4, 4), (8, 8), (14, 14), (24, 24), (40, 40)))
     a, b = ("0", "1") if L > 0 else ("1", "0")
     return f'''<defs>{blurs}
 <radialGradient id="iris" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="{c["iris_hi"]}"/><stop offset=".45" stop-color="{c["iris"]}"/><stop offset="1" stop-color="{c["iris_dark"]}"/></radialGradient>
@@ -969,14 +1094,17 @@ def defs(c):
 </filter></defs>'''
 
 
-def character_svg(c, expr, pose=""):
+def character_svg(c, expr, pose="", beach=False):
     """pose: "" relaxed, "smoke" cigarette in the raised hand, "lips" cigarette hanging from the mouth."""
     smoking = pose == "smoke"
     p = EXPR[expr]
     finger.k = 0
     maya = c["id"] == "maya"
     back, front, tail, fringe = (maya_hair if maya else dana_hair)(c)
-    outfit = maya_outfit(c, smoking) if maya else dana_outfit(c, tail, smoking)
+    if beach:
+        outfit = beach_outfit(c, "" if maya else tail, smoking)
+    else:
+        outfit = maya_outfit(c, smoking) if maya else dana_outfit(c, tail, smoking)
     turn = f'transform="rotate({p["tilt"]} 306 400)"'
     ear_ring = ""
     lips = ""
@@ -1001,22 +1129,24 @@ def character_svg(c, expr, pose=""):
 {defs(c)}
 <g filter="url(#rim)">
 <g {turn}>{back}</g>
-{collar_back}
-{neck(c, VNECK)}
+{"" if beach else collar_back}
+{beach_body(c) if beach else neck(c, VNECK)}
 {outfit}
 <g {turn}>{ears(c) if maya else ""}{face(p, c, fringe)}{ear_top}{front}{ear_ring}{lips}</g>
 </g></svg>'''
 
 
 def main():
+    """python3 make_characters.py out_dir [--beach]   (--beach: the bikini set for Art/Characters/Beach)"""
     out = sys.argv[1] if len(sys.argv) > 1 else "out"
+    beach = "--beach" in sys.argv
     os.makedirs(out, exist_ok=True)
     for c in (MAYA, DANA):
         for e in EXPR:
             for pose in ("", "smoke", "lips") if c["id"] == "maya" else ("", "smoke"):
                 name = f'{c["id"]}_{e}{"_" + pose if pose else ""}.svg'
                 with open(os.path.join(out, name), "w") as fh:
-                    fh.write(character_svg(c, e, pose))
+                    fh.write(character_svg(c, e, pose, beach))
     print(f"wrote {len(os.listdir(out))} svgs to {out}")
 
 

@@ -3,8 +3,9 @@
 A main menu where you pick a story:
 
 1. **Night Shift** — two coworkers, Maya and Dana, step outside on a night-shift break and share a cigarette.
-2. **Clip Tree (custom)** — import your own video clips in-game and branch them into playable stories.
-3. **Character Creator** — build characters out of basic shapes; they show up next to their lines in Clip Tree.
+2. **Beach Day** — their day off at sunset. Maya is already smoking; this time Dana asks for one (`Story/BeachDay.txt`, 3 endings).
+3. **Clip Tree (custom)** — import your own video clips in-game and branch them into playable stories.
+4. **Character Creator** — build characters out of basic shapes; they show up next to their lines in Clip Tree.
 
 Each Clip Tree story you make also gets its own entry on the menu (it plays straight away).
 
@@ -26,9 +27,9 @@ runs before you have any art.
 1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · Esc back to the menu ·
 click on an ending card to return to the menu.
 
-Step 4 compiles the story, builds the `MainMenu`, `NightShift`, `ClipTree` and `CharacterCreator` scenes, saves the prefabs and
+Step 4 compiles the stories, builds the `MainMenu`, `NightShift`, `BeachDay`, `ClipTree` and `CharacterCreator` scenes, saves the prefabs and
 puts the scenes in Build Settings (menu first). Run it again at any time to rebuild (and after updating
-the scripts, so new menu entries appear). **Rebuild Night Shift Scene Only** leaves the others alone.
+the scripts, so new menu entries appear). **Rebuild Night Shift Scene Only** / **Rebuild Beach Day Scene Only** leave the others alone.
 
 ## Clip Tree (custom scenario)
 
@@ -93,7 +94,7 @@ Assets/VisualNovel/
 ├─ Story/         NightShift.txt (sample story), README_StoryFormat.md
 │                 NightShift.asset + NightShift_Lines/ (82 pre-built DialogueLine assets)
 ├─ Prefabs/       → generated: ChoiceButton, Character_Maya, Character_Dana, CigaretteEmber
-├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, ClipTree.unity, CharacterCreator.unity
+├─ Scenes/        → generated: MainMenu.unity, NightShift.unity, BeachDay.unity, ClipTree.unity, CharacterCreator.unity
 ├─ Art/           Characters/: Maya + Dana sprites, 10 expressions each, relaxed + smoking · Backgrounds/ (drop real art here)
 └─ Audio/         (drop real loops/SFX here)
 ```
@@ -154,6 +155,13 @@ To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 
 ```bash
 python3 Tools/CharacterArt/make_characters.py /tmp/svg && node Tools/CharacterArt/render.js /tmp/svg Assets/VisualNovel/Art/Characters
+```
+
+Beach Day uses the bikini set in `Art/Characters/Beach/` (same names and anchors) and `Art/Backgrounds/beach.png`:
+
+```bash
+python3 Tools/CharacterArt/make_characters.py /tmp/beach --beach && node Tools/CharacterArt/render.js /tmp/beach Assets/VisualNovel/Art/Characters/Beach
+python3 Tools/BackgroundArt/make_beach.py /tmp/beach.svg && node Tools/BackgroundArt/render_bg.js /tmp/beach.svg Assets/VisualNovel/Art/Backgrounds/beach.png
 ```
 
 ## Replacing the placeholders

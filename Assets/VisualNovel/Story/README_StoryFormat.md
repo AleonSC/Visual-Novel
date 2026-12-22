@@ -24,11 +24,11 @@ Commands run **before** the dialogue line that follows them. Durations are optio
 
 | Command | Does | Blocks text? |
 |---|---|---|
-| `@bg <id> [s]` | fade to black, swap background, fade in (`breakroom`, `alley`) | yes |
+| `@bg <id> [s]` | fade to black, swap background, fade in (`breakroom`, `alley`, `beach`) | yes |
 | `@show <who> <left/center/right> [expr] [s]` | fade/slide a character in | no |
 | `@hide <who> [s]` | fade a character out | no |
 | `@expr <who> <expr>` | change expression (speaker lines do this automatically) | no |
-| `@ambient <profile> [s]` | crossfade ambience (`silent`, `breakroom`, `alley`) | no |
+| `@ambient <profile> [s]` | crossfade ambience (`silent`, `breakroom`, `alley`, `beach`) | no |
 | `@ember <who/off> [hand/lips]` | give the cigarette to someone (it glides over) or put it out; `lips` hangs it from their mouth (Maya has art for this) | no |
 | `@puff <who>` | ember flares, then that character exhales smoke | no |
 | `@sfx <id>` | one-shot sound (`lighter`, `phone`) | no |
