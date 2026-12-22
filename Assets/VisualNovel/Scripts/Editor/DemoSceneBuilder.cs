@@ -50,6 +50,7 @@ namespace NightShift.EditorTools
         private static readonly StoryScene NightShiftScene = new StoryScene
         {
             Title = "Night Shift", Script = Root + "/Story/NightShift.txt", Scene = ScenePath, SavePrefabs = true,
+            Backgrounds = new[] { "breakroom", "alley" },
         };
 
         private static readonly StoryScene BeachScene = new StoryScene

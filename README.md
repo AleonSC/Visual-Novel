@@ -24,7 +24,7 @@ runs before you have any art.
 **Menu:** click a story or press its number · Esc quits (in a build).
 
 **Night Shift controls:** click / Space / Enter to advance (a press while text is typing finishes the line) ·
-1–3 to pick choices · F5 save · F9 load · F1 shows/hides the closeness readout · Esc back to the menu ·
+1–3 to pick choices · F5 save · F9 load · F2 (or **Edit line**) rewrites the line on screen · F1 shows/hides the closeness readout · Esc back to the menu ·
 click on an ending card to return to the menu.
 
 Step 4 compiles the stories, builds the `MainMenu`, `NightShift`, `BeachDay`, `ClipTree` and `CharacterCreator` scenes, saves the prefabs and
@@ -156,6 +156,12 @@ To tweak the art, edit `Tools/CharacterArt/make_characters.py`, then:
 ```bash
 python3 Tools/CharacterArt/make_characters.py /tmp/svg && node Tools/CharacterArt/render.js /tmp/svg Assets/VisualNovel/Art/Characters
 ```
+
+**Editing lines in-game:** press F2 (or the **Edit line** button) while a line is on screen, type your version, Save.
+It replaces that line every time it plays (per story, kept in `persistentDataPath/LineEdits/`); **Back to original** undoes it.
+
+**Backgrounds:** `Art/Backgrounds/breakroom.png` and `alley.png` (the store's staff break room and back loading dock) and `beach.png`,
+assigned by **Build All Scenes**. Regenerate with `python3 Tools/BackgroundArt/make_store.py /tmp/bg` (or `make_beach.py`) and `node Tools/BackgroundArt/render_bg.js <svg> <png>`.
 
 Beach Day uses the bikini set in `Art/Characters/Beach/` (same names and anchors) and `Art/Backgrounds/beach.png`:
 

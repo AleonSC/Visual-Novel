@@ -24,6 +24,7 @@ namespace NightShift.Core
         public static bool SaveKey => Kb != null && Kb.f5Key.wasPressedThisFrame;
         public static bool LoadKey => Kb != null && Kb.f9Key.wasPressedThisFrame;
         public static bool DebugKey => Kb != null && Kb.f1Key.wasPressedThisFrame;
+        public static bool EditKey => Kb != null && Kb.f2Key.wasPressedThisFrame;
         public static bool BackKey => Kb != null && Kb.escapeKey.wasPressedThisFrame;
         public static bool DeleteKey => Kb != null && (Kb.deleteKey.wasPressedThisFrame || Kb.backspaceKey.wasPressedThisFrame);
 
@@ -48,6 +49,7 @@ namespace NightShift.Core
         public static bool SaveKey => Input.GetKeyDown(KeyCode.F5);
         public static bool LoadKey => Input.GetKeyDown(KeyCode.F9);
         public static bool DebugKey => Input.GetKeyDown(KeyCode.F1);
+        public static bool EditKey => Input.GetKeyDown(KeyCode.F2);
         public static bool BackKey => Input.GetKeyDown(KeyCode.Escape);
         public static bool DeleteKey => Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace);
 

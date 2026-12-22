@@ -27,6 +27,7 @@ namespace NightShift.Dialogue
         [SerializeField] private bool returnToMenuOnEnd = true;
 
         private Coroutine playing;
+        private string shownText = "", originalText = "", editKey = "";
         private bool advanceQueued;
         private DialogueChoice picked;
 
@@ -40,6 +41,7 @@ namespace NightShift.Dialogue
         private void Start()
         {
             if (choicePanel) choicePanel.Hide();
+            gameObject.AddComponent<LineEditor>().Init(this);
             if (autoStart) Begin();
         }
 
@@ -80,6 +82,7 @@ namespace NightShift.Dialogue
 
         private void Update()
         {
+            if (LineEditor.BlocksInput) return;
             if (VNInput.AdvanceKey || (VNInput.PointerClicked && !VNInput.PointerOverInteractable()))
                 advanceQueued = true;
         }
@@ -113,6 +116,10 @@ namespace NightShift.Dialogue
                 LineStarted?.Invoke(line);
 
                 string text = line.ResolveText(affinity.Closeness);
+                editKey = LineEdits.Key(line.id, line.ResolveVariant(affinity.Closeness));
+                originalText = text;
+                if (LineEdits.TryGet(story.storyId, editKey, out var mine)) text = mine;
+                shownText = text;
                 DialogueLine next;
 
                 if (string.IsNullOrEmpty(text) && line.choices.Count == 0)
@@ -195,6 +202,36 @@ namespace NightShift.Dialogue
             Begin();
         }
 
+        // ---------- line editing (F2) ----------
+
+        /// <summary>A line with text is on screen (not mid-transition, not the ending card).</summary>
+        public bool CanEditLine => CanSave && CurrentLine != null && !string.IsNullOrEmpty(originalText) && dialogueBox.IsShown;
+        public string CurrentEditKey => editKey;
+        public string CurrentShownText => shownText;
+        public string CurrentOriginalText => originalText;
+        public bool CurrentLineIsEdited => LineEdits.TryGet(story.storyId, editKey, out _);
+        public string CurrentSpeakerName
+        {
+            get
+            {
+                if (CurrentLine == null || CurrentLine.IsNarration) return "Narration";
+                var c = director.GetCharacter(CurrentLine.speaker);
+                return c != null ? c.displayName : CurrentLine.speaker;
+            }
+        }
+
+        /// <summary>Saves your version of the line on screen (null = back to the original) and shows it now.</summary>
+        public void EditCurrentLine(string text)
+        {
+            if (CurrentLine == null || string.IsNullOrEmpty(editKey)) return;
+            if (text == null || text.Trim() == originalText.Trim()) LineEdits.Remove(story.storyId, editKey);
+            else LineEdits.Set(story.storyId, editKey, text);
+            shownText = text ?? originalText;
+            if (text != null && text.Trim() == originalText.Trim()) shownText = originalText;
+            dialogueBox.Typewriter.Play(shownText);
+            dialogueBox.Typewriter.Complete();
+        }
+
         // ---------- save / load ----------
 
         public bool SaveGame()
@@ -213,7 +250,7 @@ namespace NightShift.Dialogue
         public bool LoadGame()
         {
             var data = SaveSystem.Read(saveSlot);
-            if (data == null) return false;
+            if (data == null || (!string.IsNullOrEmpty(data.storyId) && data.storyId != story.storyId)) return false; // another story's save
             var line = story.Find(data.lineId);
             if (line == null)
             {

@@ -66,9 +66,16 @@ namespace NightShift.Dialogue
 
         public string ResolveText(int closeness)
         {
-            foreach (var v in variants)
-                if (v.condition.Evaluate(closeness)) return v.text;
-            return text;
+            int i = ResolveVariant(closeness);
+            return i < 0 ? text : variants[i].text;
+        }
+
+        /// <summary>Index of the variant shown at this closeness, or -1 for the main text.</summary>
+        public int ResolveVariant(int closeness)
+        {
+            for (int i = 0; i < variants.Count; i++)
+                if (variants[i].condition.Evaluate(closeness)) return i;
+            return -1;
         }
 
         public List<DialogueChoice> AvailableChoices(int closeness)

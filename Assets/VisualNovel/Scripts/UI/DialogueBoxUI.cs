@@ -20,6 +20,7 @@ namespace NightShift.UI
         private Coroutine fade;
 
         public TypewriterText Typewriter => typewriter;
+        public bool IsShown => group.alpha > 0.5f;
 
         public void SetSpeaker(string displayName, Color nameColor)
         {

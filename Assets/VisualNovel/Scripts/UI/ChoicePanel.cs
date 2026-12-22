@@ -62,6 +62,7 @@ namespace NightShift.UI
         private void Update()
         {
             if (current == null) return;
+            if (LineEditor.BlocksInput) return;
             int key = VNInput.ChoiceKey();
             if (key >= 0 && key < current.Count) Pick(current[key]);
         }

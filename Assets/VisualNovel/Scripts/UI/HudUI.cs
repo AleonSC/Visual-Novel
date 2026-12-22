@@ -35,6 +35,7 @@ namespace NightShift.UI
 
         private void Update()
         {
+            if (LineEditor.BlocksInput) return; // typing in the line editor
             if (VNInput.SaveKey) Save();
             if (VNInput.LoadKey) Load();
             if (VNInput.BackKey) Menu();
